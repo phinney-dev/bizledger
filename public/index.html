@@ -105,10 +105,32 @@ async function api(p,method='GET',body){
   if(!r.ok)throw new Error(d.error||'Request failed');
   return d;
 }
-function showLogin(){$('#app').hidden=true;$('#login').hidden=false;$('#pw').focus()}
+function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();$('#app').hidden=true;$('#login').hidden=false;$('#pw').focus()}
+
+// Auto sign-out after 2 minutes without activity
+const IDLE_MS=2*60*1000;
+let lastActive=Date.now(),idleTimer=null,idleOn=false;
+const bump=()=>{lastActive=Date.now()};
+function idleCheck(){
+  if(Date.now()-lastActive>=IDLE_MS){
+    stopIdle();
+    api('logout','POST').catch(()=>{}).then(()=>{showLogin();$('#lok').textContent='You were signed out after 2 minutes of inactivity.'});
+  }
+}
+function startIdle(){
+  if(idleOn)return;idleOn=true;bump();
+  ['mousemove','mousedown','keydown','touchstart','scroll','click'].forEach(ev=>window.addEventListener(ev,bump,{passive:true,capture:true}));
+  document.addEventListener('visibilitychange',idleCheck);
+  idleTimer=setInterval(idleCheck,5000);
+}
+function stopIdle(){
+  if(!idleOn)return;idleOn=false;clearInterval(idleTimer);
+  ['mousemove','mousedown','keydown','touchstart','scroll','click'].forEach(ev=>window.removeEventListener(ev,bump,{passive:true,capture:true}));
+  document.removeEventListener('visibilitychange',idleCheck);
+}
 $('#lgo').onclick=login;$('#pw').onkeydown=e=>{if(e.key==='Enter')login()};
 async function login(){
-  try{await api('login','POST',{password:$('#pw').value.trim()});$('#login').hidden=true;$('#pw').value='';boot()}
+  try{await api('login','POST',{password:$('#pw').value.trim()});$('#login').hidden=true;$('#pw').value='';$('#lok').textContent='';$('#lerr').textContent='';boot()}
   catch(e){$('#lerr').textContent=e.message}
 }
 let rtoken='';
@@ -165,7 +187,7 @@ function boot(){
   $('#nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};
   $('#out').onclick=async()=>{await api('logout','POST');showLogin()};
   $('#set').onclick=openSettings;
-  api('security').then(x=>{if(!x.protected)$('#out').hidden=true}).catch(()=>{});
+  api('security').then(x=>{if(!x.protected)$('#out').hidden=true;else startIdle()}).catch(()=>{});
   go(cur);
 }
 async function go(k){
