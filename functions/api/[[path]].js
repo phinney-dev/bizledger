@@ -122,6 +122,24 @@ export async function onRequest({ request, env, params }) {
 
   const t = T[res];
   if (!t) return json({ error: 'Not found' }, 404);
+
+  if (res === 'accounts' && id && params.path[2] === 'usage' && m === 'GET') {
+    const [e, x] = await db.batch([
+      db.prepare('SELECT COUNT(*) n FROM expenses WHERE account_id=?').bind(id),
+      db.prepare('SELECT COUNT(*) n FROM transactions WHERE account_id=?').bind(id),
+    ]);
+    return json({ expenses: e.results[0].n, entries: x.results[0].n });
+  }
+  if (res === 'accounts' && id && m === 'DELETE') {
+    try {
+      await db.batch([
+        db.prepare('UPDATE expenses SET account_id=NULL WHERE account_id=?').bind(id),
+        db.prepare('DELETE FROM transactions WHERE account_id=?').bind(id),
+        db.prepare('DELETE FROM accounts WHERE id=?').bind(id),
+      ]);
+      return json({ ok: 1 });
+    } catch (e) { return json({ error: 'Could not delete the account: ' + (e.message || 'database error') }, 500); }
+  }
   if (m === 'GET') return json((await db.prepare(`SELECT * FROM ${res} ORDER BY ${t.order}`).all()).results);
 
   const body = await request.json().catch(() => ({}));
@@ -141,7 +159,7 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: 1 });
     }
   } catch (e) {
-    return json({ error: 'Could not save: check required fields' }, 400);
+    return json({ error: (m === 'DELETE' ? 'Could not delete: ' : 'Could not save: ') + (e.message || 'check required fields') }, m === 'DELETE' ? 500 : 400);
   }
   return json({ error: 'Bad request' }, 400);
 }

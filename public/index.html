@@ -10,6 +10,7 @@
 :root{--ink:#1b2a24;--mute:#66736c;--paper:#f2f4ef;--panel:#fff;--rule:#d9ded6;--teal:#0e6b5c;--amber:#b8651b;--red:#a63a2e}
 @media (prefers-color-scheme:dark){:root{--ink:#e8ece6;--mute:#93a099;--paper:#121a16;--panel:#1a2420;--rule:#2b3832;--teal:#4fc3a8;--amber:#e39a55;--red:#e0766a}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font:15px/1.5 "Instrument Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
 button,input,select{font:inherit;color:inherit}
 .app{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
@@ -105,7 +106,7 @@ async function api(p,method='GET',body){
   if(!r.ok)throw new Error(d.error||'Request failed');
   return d;
 }
-function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();$('#app').hidden=true;$('#login').hidden=false;$('#pw').focus()}
+function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();$('#main').innerHTML='';$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
 
 // Auto sign-out after 2 minutes without activity
 const IDLE_MS=2*60*1000;
@@ -253,8 +254,23 @@ $('#main').onclick=e=>{
   if(b.dataset.s){b.textContent='Syncing…';go(cur);return}
   if(b.dataset.a)form(b.dataset.a);
   if(b.dataset.e){const[k,id]=b.dataset.e.split(':');form(k,cache[k].find(r=>r.id==id))}
-  if(b.dataset.d){const[k,id]=b.dataset.d.split(':');if(confirm('Delete this '+R[k].one+'? This cannot be undone.'))api(`${k}/${id}`,'DELETE').then(()=>go(cur)).catch(x=>alert(x.message))}
+  if(b.dataset.d){const[k,id]=b.dataset.d.split(':');removeRow(k,id)}
 };
+async function removeRow(k,id){
+  try{
+    if(k==='accounts'){
+      const u=await api(`accounts/${id}/usage`);
+      let m='Delete this account?';
+      if(u.expenses||u.entries){m=`Delete this account? It is used by ${u.expenses} expense(s) and ${u.entries} money in/out entr${u.entries===1?'y':'ies'}.\n\nThe expenses will be kept and marked "Not tracked". The money in/out entries will be deleted.`}
+      if(!confirm(m+'\n\nThis cannot be undone.'))return;
+      await api(`accounts/${id}?force=1`,'DELETE');
+    }else{
+      if(!confirm('Delete this '+R[k].one+'? This cannot be undone.'))return;
+      await api(`${k}/${id}`,'DELETE');
+    }
+    go(cur);
+  }catch(x){if(x.message!=='auth')alert(x.message)}
+}
 async function form(k,row){
   if(!accounts.length&&R[k].f.some(f=>f[2]==='account'))accounts=(await api('summary')).accounts;
   const c=R[k];
