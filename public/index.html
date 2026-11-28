@@ -106,7 +106,7 @@ async function api(p,method='GET',body){
   if(!r.ok)throw new Error(d.error||'Request failed');
   return d;
 }
-function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();$('#main').innerHTML='';$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
+function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();if(adlg.open)adlg.close();$('#main').innerHTML='';$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
 
 // Auto sign-out after 2 minutes without activity
 const IDLE_MS=2*60*1000;
@@ -153,6 +153,15 @@ function eyeify(i){i.setAttribute('autocapitalize','off');i.setAttribute('autoco
   w.appendChild(b)}
 ['#pw','#np','#np2'].forEach(x=>eyeify($(x)));
 const sdlg=document.createElement('dialog');document.body.appendChild(sdlg);
+const adlg=document.createElement('dialog');document.body.appendChild(adlg);
+function ask(msg,ok,cancel=true){return new Promise(res=>{
+  adlg.innerHTML=`<p style="white-space:pre-line;margin:0">${esc(msg)}</p><div class="row">${cancel?'<button class="btn ghost" id="ano" type="button">Cancel</button>':''}<button class="btn" id="ayes" type="button" style="${cancel?'background:var(--red)':''}">${esc(ok||'OK')}</button></div>`;
+  const done=v=>{res(v);adlg.close()};
+  $('#ayes').onclick=()=>done(true);
+  if(cancel)$('#ano').onclick=()=>done(false);
+  adlg.onclose=()=>res(false);
+  adlg.showModal();
+})}
 async function openSettings(){
   let prot=true;try{prot=(await api('security')).protected}catch(e){}
   sdlg.innerHTML=`<h3>Change password</h3>
@@ -176,7 +185,7 @@ async function openSettings(){
   $('#stog').onclick=async()=>{
     if(prot){
       if(!$('#cp').value.trim())return msg('Type your current password in the first box to turn it off.');
-      if(!confirm('Turn OFF the password? Anyone who has the link will be able to see, change and delete your records.'))return;
+      if(!await ask('Turn OFF the password? Anyone who has the link will be able to see, change and delete your records.','Turn off'))return;
       try{await api('security','POST',{enable:false,current:$('#cp').value.trim()});$('#out').hidden=true;sdlg.close()}catch(x){msg(x.message)}
     }else{try{await api('security','POST',{enable:true});$('#out').hidden=false;sdlg.close()}catch(x){msg(x.message)}}};
   sdlg.showModal();
@@ -262,14 +271,14 @@ async function removeRow(k,id){
       const u=await api(`accounts/${id}/usage`);
       let m='Delete this account?';
       if(u.expenses||u.entries){m=`Delete this account? It is used by ${u.expenses} expense(s) and ${u.entries} money in/out entr${u.entries===1?'y':'ies'}.\n\nThe expenses will be kept and marked "Not tracked". The money in/out entries will be deleted.`}
-      if(!confirm(m+'\n\nThis cannot be undone.'))return;
+      if(!await ask(m+'\n\nThis cannot be undone.','Delete'))return;
       await api(`accounts/${id}?force=1`,'DELETE');
     }else{
-      if(!confirm('Delete this '+R[k].one+'? This cannot be undone.'))return;
+      if(!await ask('Delete this '+R[k].one+'? This cannot be undone.','Delete'))return;
       await api(`${k}/${id}`,'DELETE');
     }
     go(cur);
-  }catch(x){if(x.message!=='auth')alert(x.message)}
+  }catch(x){if(x.message!=='auth')ask(x.message,'OK',false)}
 }
 async function form(k,row){
   if(!accounts.length&&R[k].f.some(f=>f[2]==='account'))accounts=(await api('summary')).accounts;
