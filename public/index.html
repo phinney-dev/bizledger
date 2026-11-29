@@ -12,7 +12,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;font:15px/1.5 "Instrument Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 .app{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
 nav{border-right:1px solid var(--rule);padding:20px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
 nav h1{font-size:19px;margin:0 8px 16px;letter-spacing:-.02em}
@@ -27,7 +27,7 @@ h2{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}
 .btn.ghost{background:none;color:var(--ink);border:1px solid var(--rule)}
 .btn.sm{padding:3px 9px;font-size:13px;font-weight:500}
 .btn.del{color:var(--red)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0;border:1px solid var(--rule);background:var(--panel);border-radius:8px;margin-bottom:22px}
 .big div{padding:18px 20px;border-right:1px solid var(--rule)}
 .big div:last-child{border-right:0}
@@ -46,10 +46,10 @@ td.act{text-align:right;width:1%}
 .tools{display:flex;align-items:center;gap:8px}
 .empty{padding:28px;color:var(--mute);text-align:center}
 h3{font-size:16px;margin:0 0 8px}
-dialog{border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;width:min(420px,92vw)}
+dialog{border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;width:min(540px,94vw);max-height:92vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.4)}
 label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
-input,select{width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--paper)}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--paper)}textarea{resize:vertical;min-height:72px}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 .err{color:var(--red);font-size:13px;min-height:18px;margin-top:8px}
 #login,#reset{max-width:340px;margin:18vh auto;padding:24px}
@@ -58,6 +58,44 @@ input,select{width:100%;padding:8px 10px;border:1px solid var(--rule);border-rad
 .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mute);cursor:pointer;padding:6px;display:flex;opacity:.6}
 .lnk{color:var(--teal);font-size:13px}
 @media (max-width:720px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-height:0}nav{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid var(--rule);padding:8px 10px}nav h1{display:none}nav button{flex:none;white-space:nowrap}nav .out{margin:0 0 0 auto}main{padding:18px}.big div{border-right:0;border-bottom:1px solid var(--rule)}.big div:last-child{border-bottom:0}}
+
+.col{min-width:0}
+.topbar{position:sticky;top:0;z-index:5;background:var(--paper);padding:14px 28px 0;max-width:1000px}
+.sw{position:relative}
+.sw input{padding:10px 12px 10px 36px;font-size:15px;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2366736c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.3-4.3'/%3E%3C/svg%3E") no-repeat 10px center}
+.gres{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--rule);border-radius:8px;max-height:70vh;overflow:auto;box-shadow:0 10px 28px rgba(0,0,0,.2)}
+.gh{padding:10px 14px 4px;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.gi{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 14px;cursor:pointer}
+.gi:hover,.gi.sel{background:var(--paper)}
+.gi small{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gi mark{background:rgba(184,101,27,.28);color:inherit;border-radius:2px}
+.gn{padding:16px 14px;color:var(--mute)}
+td.note{max-width:240px;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+.fbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 14px}
+.fbar label{display:flex;align-items:center;gap:6px;margin:0}
+.fbar select{width:auto;padding:5px 8px}
+details.grp{margin:0 0 14px}
+details.grp>summary{cursor:pointer;display:flex;align-items:baseline;gap:12px;padding:6px 2px;list-style:none}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary::before{content:"▸";color:var(--mute);width:12px}
+details.grp[open]>summary::before{content:"▾"}
+details.grp>summary b{font-size:16px}
+details.grp .tw{margin-bottom:0}
+tr.vh td{background:var(--paper);font-weight:600;font-size:13px;color:var(--mute)}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.fld.wide{grid-column:1/-1}
+.fld.ck label{display:flex;align-items:center;gap:8px}.fld.ck input{width:auto}
+@media (max-width:540px){.fg{grid-template-columns:1fr}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:22px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.card.pin{box-shadow:inset 3px 0 0 var(--amber)}
+.card .ch{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.card .cb{white-space:pre-wrap;word-break:break-word}
+.card .ca{display:flex;gap:6px;justify-content:flex-end;margin-top:auto}
+.lnkb{background:none;border:0;padding:0;color:var(--teal);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+@keyframes hit{0%,65%{background:rgba(184,101,27,.28)}100%{background:transparent}}
+.hit,.hit>td{animation:hit 2.8s}
+@media (max-width:720px){.topbar{padding:12px 18px 0}}
 </style>
 </head>
 <body>
@@ -77,7 +115,13 @@ input,select{width:100%;padding:8px 10px;border:1px solid var(--rule);border-rad
 </div>
 <div class="app" id="app" hidden>
   <nav id="nav"></nav>
-  <main id="main"></main>
+  <div class="col">
+    <div class="topbar"><div class="sw">
+      <input id="gs" type="search" placeholder="Search everything: items, assets, serial numbers, notes…  ( / )" autocomplete="off" aria-label="Search everything">
+      <div class="gres" id="gres" hidden></div>
+    </div></div>
+    <main id="main"></main>
+  </div>
 </div>
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
 <script>
@@ -90,13 +134,15 @@ const DK={assets:'purchased',expenses:'date',transactions:'date'};
 const newest=(r,k)=>{const d=DK[k];return r.sort((a,b)=>(d?String(b[d]||'').localeCompare(String(a[d]||'')):0)||b.id-a.id)};
 const syncBtn=()=>`<span class="stamp">${lastSync?'Synced '+lastSync:''}</span><button class="btn ghost" data-s="1">Sync</button>`;
 
-// f: [key,label,type,default]
+// f: [key,label,type,default,options]
+const STATUS=['In use','In stock','Faulty','Retired'];
 const R={
- items:{label:'Inventory',one:'item',f:[['name','Item','text'],['sku','SKU','text'],['qty','In stock','number',0],['unit','Unit','text','pcs'],['cost','Cost each','money',0],['price','Selling price','money',0],['reorder','Reorder at','number',0]]},
- assets:{label:'Assets',one:'asset',f:[['name','Asset','text'],['category','Category','text'],['purchased','Date bought','date',today()],['cost','Cost','money',0],['notes','Notes','text']]},
- expenses:{label:'Expenses',one:'expense',f:[['date','Date','date',today()],['category','Category','text'],['description','Description','text'],['amount','Amount','money',0],['account_id','Paid from','account']]},
- accounts:{label:'Accounts',one:'account',f:[['name','Account name','text'],['type','Type','text','Cash'],['opening','Opening balance','money',0]]},
- transactions:{label:'Money in and out',one:'entry',f:[['account_id','Account','account'],['date','Date','date',today()],['description','Description','text'],['amount','Amount (+ in, − out)','money',0]]}
+ items:{label:'Inventory',one:'item',f:[['name','Item','text'],['sku','SKU','text'],['qty','In stock','number',0],['unit','Unit','text','pcs'],['cost','Cost each','money',0],['price','Selling price','money',0],['reorder','Reorder at','number',0],['notes','Notes','note']]},
+ assets:{label:'Assets',one:'asset',f:[['name','Asset','text'],['category','Type (e.g. Routers, Switches)','text'],['vendor','Vendor / brand','text'],['model','Model','text'],['serial','Serial number','text'],['status','Status','select','In use',STATUS],['location','Location / assigned to','text'],['purchased','Date bought','date',today()],['warranty','Warranty ends','date'],['cost','Cost','money',0],['notes','Notes','note']]},
+ expenses:{label:'Expenses',one:'expense',f:[['date','Date','date',today()],['category','Category','text'],['description','Description','text'],['amount','Amount','money',0],['account_id','Paid from','account'],['notes','Notes','note']]},
+ accounts:{label:'Accounts',one:'account',f:[['name','Account name','text'],['type','Type','text','Cash'],['opening','Opening balance','money',0],['notes','Notes','note']]},
+ transactions:{label:'Money in and out',one:'entry',f:[['account_id','Account','account'],['date','Date','date',today()],['description','Description','text'],['amount','Amount (+ in, − out)','money',0],['notes','Notes','note']]},
+ notes:{label:'Notes',one:'note',f:[['title','Title','text'],['body','Note','note'],['pinned','Pin to top and Overview','check'],['created','Date','date',today()]]}
 };
 
 async function api(p,method='GET',body){
@@ -106,7 +152,7 @@ async function api(p,method='GET',body){
   if(!r.ok)throw new Error(d.error||'Request failed');
   return d;
 }
-function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();if(adlg.open)adlg.close();$('#main').innerHTML='';$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
+function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();if(adlg.open)adlg.close();$('#main').innerHTML='';$('#gs').value='';closeG();$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
 
 // Auto sign-out after 2 minutes without activity
 const IDLE_MS=2*60*1000;
@@ -192,7 +238,7 @@ async function openSettings(){
 }
 function boot(){
   $('#app').hidden=false;
-  const tabs=[['overview','Overview'],['items','Inventory'],['assets','Assets'],['expenses','Expenses'],['accounts','Accounts']];
+  const tabs=[['overview','Overview'],['items','Inventory'],['assets','Assets'],['expenses','Expenses'],['accounts','Accounts'],['notes','Notes']];
   $('#nav').innerHTML='<h1>BizLedger</h1>'+tabs.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('')+'<button id="set">Settings</button><button class="out" id="out">Sign out</button>';
   $('#nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};
   $('#out').onclick=async()=>{await api('logout','POST');showLogin()};
@@ -206,6 +252,8 @@ async function go(k){
   try{
     if(k==='overview')return await overview();
     if(k==='accounts')return await accountsView();
+    if(k==='assets')return await assetsView();
+    if(k==='notes')return await notesView();
     await listView(k);
   }catch(e){if(e.message!=='auth')$('#main').innerHTML=`<p class="err">${e.message}</p>`}
 }
@@ -213,7 +261,10 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const accName=id=>(accounts.find(a=>a.id==id)||{}).name||'';
 
 async function overview(){
-  const s=await api('summary');accounts=s.accounts;
+  const [s,notes]=await Promise.all([api('summary'),api('notes')]);accounts=s.accounts;
+  const tw=(head,rows)=>`<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const sec=(t,h)=>h?`<h3>${t}</h3>${h}`:'';
+  const t0=today(),pinned=notes.filter(n=>n.pinned).slice(0,4);
   $('#main').innerHTML=`<div class="bar"><h2>Overview</h2><div class="tools">${syncBtn()}<button class="btn ghost" data-set="1">Settings</button></div></div>
   <div class="big">
    <div><b>${kes(s.stock)}</b><span>Stock value at cost</span></div>
@@ -221,46 +272,183 @@ async function overview(){
    <div><b>${kes(s.spent)}</b><span>Spent this month</span></div>
    <div><b class="${s.low?'low':''}">${s.low}</b><span>Items at or below reorder level</span></div>
   </div>
-  <h3>Account balances</h3>${accTable(s.accounts)}`;
+  <h3>Account balances</h3>${accTable(s.accounts)}
+  ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${num(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
+  ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${num(c.total)}</td></tr>`).join('')):'')}
+  ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
+  ${sec('Warranty ending within 60 days',s.warranty.length?tw('<th>Asset</th><th>Warranty ends</th>',s.warranty.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td class="${a.warranty<t0?'neg':'low'}">${esc(a.warranty)}${a.warranty<t0?' (expired)':''}</td></tr>`).join('')):'')}
+  ${sec('Pinned notes',pinned.length?`<div class="cards">${pinned.map(n=>noteCard(n,false)).join('')}</div>`:'')}`;
 }
 function accTable(rows){
   if(!rows.length)return '<div class="tw"><div class="empty">No accounts yet. Add one under Accounts, such as Cash, M-Pesa or Bank.</div></div>';
   return `<div class="tw"><table><thead><tr><th>Account</th><th>Type</th><th class="n">Balance</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td class="n ${a.balance<0?'neg':''}">${kes(a.balance)}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function table(k,rows,extra){
-  const c=R[k];
+const addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+function cell(k,r,[key,,t]){
+  let v=r[key],cls='',attr='';
+  if(t==='money'||t==='number'){v=num(v);cls='n'}
+  else if(t==='account')v=esc(accName(v));
+  else if(t==='note'){attr=` title="${esc(v)}"`;cls='note';v=esc(v)}
+  else if(t==='check')v=v?'★':'';
+  else v=esc(v);
+  if(k==='items'&&key==='qty'&&r.reorder>0&&r.qty<=r.reorder)cls+=' low';
+  if(k==='transactions'&&key==='amount'&&r.amount<0)cls+=' neg';
+  if(k==='assets'&&key==='status'){if(r.status==='Faulty')cls+=' neg';else if(r.status==='Retired')cls+=' stamp'}
+  if(k==='assets'&&key==='warranty'&&r.warranty&&r.status!=='Retired'){if(r.warranty<today()){cls+=' neg';v+=' (expired)'}else if(r.warranty<=addDays(60))cls+=' low'}
+  return `<td class="${cls}"${attr}>${v}</td>`;
+}
+function table(k,rows,o={}){
+  const c=R[k],extra=o.extra,cols=c.f.filter(f=>!(o.skip||[]).includes(f[0]));
   if(!rows.length)return `<div class="tw"><div class="empty">No ${c.label.toLowerCase()} yet. Use the Add button to record your first ${c.one}.</div></div>`;
-  const head=c.f.map(([,l,t])=>`<th class="${t==='money'||t==='number'?'n':''}">${l.replace(/ \(.*/,'')}</th>`).join('')+(extra?'<th class="n">Balance</th>':'')+'<th></th>';
-  const body=rows.map(r=>`<tr>${c.f.map(([key,,t])=>{
-    let v=r[key];
-    if(t==='money')v=num(v);else if(t==='number')v=num(v);else if(t==='account')v=esc(accName(v));else v=esc(v);
-    let cls=t==='money'||t==='number'?'n':'';
-    if(k==='items'&&key==='qty'&&r.reorder>0&&r.qty<=r.reorder)cls+=' low';
-    if(k==='transactions'&&key==='amount'&&r.amount<0)cls+=' neg';
-    return `<td class="${cls}">${v}</td>`}).join('')}${extra?`<td class="n ${extra(r)<0?'neg':''}">${num(extra(r))}</td>`:''}
-    <td class="act"><button class="btn ghost sm" data-e="${k}:${r.id}">Edit</button> <button class="btn ghost sm del" data-d="${k}:${r.id}">Delete</button></td></tr>`).join('');
+  const nc=cols.length+(extra?1:0)+1;
+  const head=cols.map(([,l,t])=>`<th class="${t==='money'||t==='number'?'n':''}">${l.replace(/ \(.*/,'')}</th>`).join('')+(extra?'<th class="n">Balance</th>':'')+'<th></th>';
+  const vk=r=>String(r.vendor||'').trim().toLowerCase();
+  let last;
+  const body=rows.map(r=>{
+    let h='';
+    if(o.sub&&vk(r)!==last){last=vk(r);h=`<tr class="vh"><td colspan="${nc}">${esc(String(r.vendor||'').trim()||'No vendor')} <span class="stamp">· ${rows.filter(x=>vk(x)===last).length}</span></td></tr>`}
+    return h+`<tr data-row="${k}:${r.id}">${cols.map(f=>cell(k,r,f)).join('')}${extra?`<td class="n ${extra(r)<0?'neg':''}">${num(extra(r))}</td>`:''}
+    <td class="act"><button class="btn ghost sm" data-e="${k}:${r.id}">Edit</button> <button class="btn ghost sm del" data-d="${k}:${r.id}">Delete</button></td></tr>`}).join('');
   return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
+const expBtn=k=>`<button class="btn ghost" data-x="${k}">Export CSV</button>`;
 let cache={};
 async function listView(k){
   if(k==='expenses')accounts=(await api('summary')).accounts;
   const rows=cache[k]=newest(await api(k),k);
-  $('#main').innerHTML=`<div class="bar"><h2>${R[k].label}</h2><div class="tools">${syncBtn()}<button class="btn" data-a="${k}">Add ${R[k].one}</button></div></div>${table(k,rows)}`;
+  $('#main').innerHTML=`<div class="bar"><h2>${R[k].label}</h2><div class="tools">${syncBtn()}${expBtn(k)}<button class="btn" data-a="${k}">Add ${R[k].one}</button></div></div>${table(k,rows)}`;
 }
 async function accountsView(){
   const s=await api('summary');accounts=s.accounts;
   const bal=Object.fromEntries(accounts.map(a=>[a.id,a.balance]));
   cache.accounts=newest(await api('accounts'),'accounts');cache.transactions=newest(await api('transactions'),'transactions');
-  $('#main').innerHTML=`<div class="bar"><h2>Accounts</h2><div class="tools">${syncBtn()}<button class="btn" data-a="accounts">Add account</button></div></div>
-   ${table('accounts',cache.accounts,r=>bal[r.id]||0)}
-   <div class="bar"><h3>Money in and out</h3><button class="btn ghost" data-a="transactions">Add entry</button></div>
+  $('#main').innerHTML=`<div class="bar"><h2>Accounts</h2><div class="tools">${syncBtn()}${expBtn('accounts')}<button class="btn" data-a="accounts">Add account</button></div></div>
+   ${table('accounts',cache.accounts,{extra:r=>bal[r.id]||0})}
+   <div class="bar"><h3>Money in and out</h3><div class="tools">${expBtn('transactions')}<button class="btn ghost" data-a="transactions">Add entry</button></div></div>
    ${table('transactions',cache.transactions)}
    <p style="color:var(--mute);font-size:13px">Balance = opening balance + entries − expenses paid from that account.</p>`;
+}
+
+// ----- Assets: grouped by type (then vendor), or by vendor / status / location -----
+let aState={group:'category',status:''};const aCollapsed=new Set();
+const GB={category:['Type',r=>r.category],vendor:['Vendor',r=>r.vendor],status:['Status',r=>r.status||'In use'],location:['Location',r=>r.location]};
+const cmp=(a,b)=>String(a||'').localeCompare(String(b||''),undefined,{sensitivity:'base'});
+async function assetsView(){cache.assets=newest(await api('assets'),'assets');renderAssets()}
+function groupsHtml(rows,g){
+  const kf=GB[g][1],m=new Map();
+  rows.forEach(r=>{const raw=String(kf(r)||'').trim(),key=raw.toLowerCase();if(!m.has(key))m.set(key,{label:raw||(g==='category'?'Uncategorised':'Not set'),rows:[]});m.get(key).rows.push(r)});
+  const skip=g==='category'?['category','vendor']:[g];
+  return [...m.entries()].sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||cmp(a[1].label,b[1].label)).map(([key,o])=>{
+    const id=g+':'+key,cost=o.rows.reduce((t,r)=>t+Number(r.cost||0),0),bad=o.rows.filter(r=>r.status==='Faulty').length;
+    o.rows.sort((a,b)=>cmp(a.vendor,b.vendor)||cmp(a.model,b.model)||cmp(a.name,b.name));
+    return `<details class="grp" data-g="${esc(id)}" ${aCollapsed.has(id)?'':'open'}><summary><b>${esc(o.label)}</b><span class="stamp">${o.rows.length} · ${kes(cost)}${bad?` · <span class="neg">${bad} faulty</span>`:''}</span></summary>${table('assets',o.rows,{skip,sub:g==='category'})}</details>`}).join('');
+}
+function renderAssets(){
+  const all=cache.assets||[],rows=all.filter(r=>!aState.status||(r.status||'In use')===aState.status),g=aState.group;
+  const total=rows.reduce((t,r)=>t+Number(r.cost||0),0);
+  const opt=(o,cur)=>o.map(([v,l])=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`).join('');
+  let body;
+  if(!all.length)body=table('assets',[]);
+  else if(!rows.length)body='<div class="tw"><div class="empty">No assets with this status.</div></div>';
+  else if(g==='none')body=table('assets',rows);
+  else body=groupsHtml(rows,g);
+  $('#main').innerHTML=`<div class="bar"><h2>Assets</h2><div class="tools">${syncBtn()}${expBtn('assets')}<button class="btn" data-a="assets">Add asset</button></div></div>
+  <div class="fbar">
+   <label>Group by <select data-ag="1">${opt([['category','Type, then vendor'],['vendor','Vendor'],['status','Status'],['location','Location'],['none','No grouping']],g)}</select></label>
+   <label>Status <select data-as="1">${opt([['','All'],...STATUS.map(x=>[x,x])],aState.status)}</select></label>
+   <span class="stamp">${rows.length} asset${rows.length===1?'':'s'} · ${kes(total)}</span>
+   ${g!=='none'&&rows.length?'<button class="btn ghost sm" data-all="collapse">Collapse all</button><button class="btn ghost sm" data-all="expand">Expand all</button>':''}
+  </div>${body}`;
+}
+$('#main').addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.grp')){d.open?aCollapsed.delete(d.dataset.g):aCollapsed.add(d.dataset.g)}},true);
+$('#main').onchange=e=>{
+  if(e.target.dataset.ag){aState.group=e.target.value;renderAssets()}
+  if(e.target.dataset.as!==undefined&&e.target.matches('[data-as]')){aState.status=e.target.value;renderAssets()}
+};
+
+// ----- Notes -----
+function noteCard(r,actions=true){
+  return `<article class="card${r.pinned?' pin':''}" data-row="notes:${r.id}"><div class="ch"><b>${esc(r.title)}</b><span class="stamp">${r.pinned?'★ ':''}${esc(r.created)}</span></div><div class="cb">${esc(r.body)}</div>${actions?`<div class="ca"><button class="btn ghost sm" data-e="notes:${r.id}">Edit</button><button class="btn ghost sm del" data-d="notes:${r.id}">Delete</button></div>`:''}</article>`;
+}
+async function notesView(){
+  const rows=cache.notes=(await api('notes')).sort((a,b)=>(b.pinned-a.pinned)||b.id-a.id);
+  $('#main').innerHTML=`<div class="bar"><h2>Notes</h2><div class="tools">${syncBtn()}${expBtn('notes')}<button class="btn" data-a="notes">Add note</button></div></div>
+  ${rows.length?`<div class="cards">${rows.map(r=>noteCard(r)).join('')}</div>`:'<div class="tw"><div class="empty">No notes yet. Use the Add button for reminders, supplier details, ideas, anything you want to find later.</div></div>'}`;
+}
+
+// ----- Global search -----
+const SECT={items:['Inventory','items'],assets:['Assets','assets'],expenses:['Expenses','expenses'],accounts:['Accounts','accounts'],transactions:['Money in and out','accounts'],notes:['Notes','notes']};
+const J=a=>a.filter(Boolean).join(' · ');
+const SUM={
+  items:r=>[r.name,J([r.sku&&'SKU '+r.sku,num(r.qty)+' '+(r.unit||'pcs')+' in stock','sells '+kes(r.price)])],
+  assets:r=>[r.name,J([r.category,r.vendor,r.model,r.serial&&'S/N '+r.serial,r.status,r.location])],
+  expenses:r=>[r.description||r.category||'Expense',J([r.date,r.category,kes(r.amount)])],
+  accounts:r=>[r.name,J([r.type])],
+  transactions:r=>[r.description||'Entry',J([r.date,kes(r.amount)])],
+  notes:r=>[r.title,String(r.body||'').slice(0,90)]
+};
+const rxEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const hl=(t,terms)=>{const h=esc(t);if(!terms.length)return h;return h.replace(new RegExp('('+terms.map(w=>rxEsc(esc(w))).join('|')+')','gi'),'<mark>$1</mark>')};
+function snip(text,terms){const t=String(text||'');const low=t.toLowerCase();let at=-1;for(const w of terms){at=low.indexOf(w.toLowerCase());if(at>=0)break}if(at<0)return '';const a=Math.max(0,at-25);return (a?'…':'')+t.slice(a,a+90)+(a+90<t.length?'…':'')}
+let gT,gSeq=0,gSel=-1;
+const closeG=()=>{$('#gres').hidden=true;$('#gres').innerHTML='';gSel=-1};
+function renderG(q,terms,res){
+  const keys=Object.keys(SECT).filter(k=>res[k]&&res[k].length);
+  if(!keys.length){$('#gres').innerHTML=`<div class="gn">Nothing found for “${esc(q)}”.</div>`;$('#gres').hidden=false;gSel=-1;return}
+  $('#gres').innerHTML=keys.map(k=>`<div class="gh">${SECT[k][0]}</div>`+res[k].map(r=>{
+    const [t,sub]=SUM[k](r);let extra='';
+    if(k!=='notes'&&r.notes&&terms.some(w=>String(r.notes).toLowerCase().includes(w.toLowerCase())))extra='Note: '+snip(r.notes,terms);
+    return `<button class="gi" data-g="${k}:${r.id}"><span>${hl(t,terms)}</span><small>${hl(J([sub,extra]),terms)}</small></button>`}).join('')).join('');
+  $('#gres').hidden=false;gSel=-1;
+}
+async function runSearch(q){
+  const my=++gSeq;
+  try{const d=await api('search?q='+encodeURIComponent(q));if(my===gSeq)renderG(q,d.terms||[q],d.results)}
+  catch(e){if(e.message!=='auth'&&my===gSeq){$('#gres').innerHTML=`<div class="gn">${esc(e.message)}</div>`;$('#gres').hidden=false}}
+}
+$('#gs').oninput=()=>{clearTimeout(gT);const q=$('#gs').value.trim();if(!q){gSeq++;closeG();return}gT=setTimeout(()=>runSearch(q),220)};
+$('#gs').onfocus=()=>{if($('#gs').value.trim()&&!$('#gres').innerHTML)runSearch($('#gs').value.trim())};
+$('#gs').onkeydown=e=>{
+  const its=[...document.querySelectorAll('#gres .gi')];
+  if(e.key==='Escape'){$('#gs').value='';gSeq++;closeG();$('#gs').blur()}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!its.length)return;e.preventDefault();gSel=(gSel+(e.key==='ArrowDown'?1:-1)+its.length)%its.length;its.forEach((b,i)=>b.classList.toggle('sel',i===gSel));its[gSel].scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'){const b=its[gSel>=0?gSel:0];if(b){e.preventDefault();b.click()}}
+};
+$('#gres').onclick=e=>{const b=e.target.closest('.gi');if(b){const[k,id]=b.dataset.g.split(':');openHit(k,id)}};
+document.addEventListener('click',e=>{if(!e.target.closest('.sw'))$('#gres').hidden=true});
+document.addEventListener('keydown',e=>{
+  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName||''));
+  if(!$('#app').hidden&&!$('#dlg').open&&!sdlg.open&&!adlg.open&&((e.key==='/'&&!typing)||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'))){e.preventDefault();$('#gs').focus();$('#gs').select()}
+});
+function flash(kind,id){
+  const el=document.querySelector(`[data-row="${kind}:${id}"]`);if(!el)return;
+  const d=el.closest('details');if(d)d.open=true;
+  el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),3000);
+}
+async function openHit(kind,id){
+  closeG();$('#gs').blur();
+  if(kind==='assets')aState.status='';
+  await go(SECT[kind][1]);flash(kind,id);
+}
+
+// ----- CSV export -----
+async function exportCsv(k){
+  try{
+    if(!accounts.length)accounts=(await api('summary')).accounts;
+    const rows=cache[k]||await api(k),c=R[k];
+    const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&isNaN(Number(v)))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+    const lines=[c.f.map(f=>f[1].replace(/ \(.*/,'')),...rows.map(r=>c.f.map(([key,,t])=>t==='account'?accName(r[key]):t==='check'?(r[key]?'Yes':''):r[key]))];
+    const blob=new Blob(['\ufeff'+lines.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`bizledger-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }catch(e){if(e.message!=='auth')alert(e.message)}
 }
 $('#main').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.set){openSettings();return}
   if(b.dataset.s){b.textContent='Syncing…';go(cur);return}
+  if(b.dataset.x){exportCsv(b.dataset.x);return}
+  if(b.dataset.open){const[k,id]=b.dataset.open.split(':');openHit(k,id);return}
+  if(b.dataset.all){document.querySelectorAll('#main details.grp').forEach(d=>d.open=b.dataset.all==='expand');return}
   if(b.dataset.a)form(b.dataset.a);
   if(b.dataset.e){const[k,id]=b.dataset.e.split(':');form(k,cache[k].find(r=>r.id==id))}
   if(b.dataset.d){const[k,id]=b.dataset.d.split(':');removeRow(k,id)}
@@ -283,17 +471,23 @@ async function removeRow(k,id){
 async function form(k,row){
   if(!accounts.length&&R[k].f.some(f=>f[2]==='account'))accounts=(await api('summary')).accounts;
   const c=R[k];
-  $('#frm').innerHTML=`<h3>${row?'Edit':'Add'} ${c.one}</h3>`+c.f.map(([key,l,t,d])=>{
-    const v=row?row[key]:d;
-    if(t==='account')return `<label>${l}</label><select name="${key}">${k==='expenses'?'<option value="">Not tracked</option>':''}${accounts.map(a=>`<option value="${a.id}" ${a.id==v?'selected':''}>${esc(a.name)}</option>`).join('')}</select>`;
-    const it=t==='money'||t==='number'?'number" step="any':t;
-    return `<label>${l}</label><input name="${key}" type="${it}" value="${esc(v)}" ${key==='name'||key==='date'?'required':''}>`}).join('')+
+  const dl=k==='assets'?['category','vendor'].map(key=>`<datalist id="dl-${key}">${[...new Set((cache.assets||[]).map(r=>String(r[key]||'').trim()).filter(Boolean))].sort(cmp).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join(''):'';
+  $('#frm').innerHTML=`<h3>${row?'Edit':'Add'} ${c.one}</h3><div class="fg">`+c.f.map(([key,l,t,d,o])=>{
+    const v=row?row[key]:d,wide=(t==='note'||key==='name'||key==='title'||key==='description')?' wide':'';
+    let inp;
+    if(t==='account')inp=`<select name="${key}">${k==='expenses'?'<option value="">Not tracked</option>':''}${accounts.map(a=>`<option value="${a.id}" ${a.id==v?'selected':''}>${esc(a.name)}</option>`).join('')}</select>`;
+    else if(t==='select')inp=`<select name="${key}">${o.map(x=>`<option ${x===(v||d)?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+    else if(t==='note')inp=`<textarea name="${key}" rows="3">${esc(v)}</textarea>`;
+    else if(t==='check')return `<div class="fld ck wide"><label><input name="${key}" type="checkbox" ${v?'checked':''}> ${l}</label></div>`;
+    else{const it=t==='money'||t==='number'?'number" step="any':t;inp=`<input name="${key}" type="${it}" value="${esc(v)}" ${key==='name'||key==='title'||key==='date'?'required':''} ${k==='assets'&&(key==='category'||key==='vendor')?`list="dl-${key}"`:''}>`}
+    return `<div class="fld${wide}"><label>${l}</label>${inp}</div>`}).join('')+`</div>${dl}`+
     `<div class="err" id="ferr"></div><div class="row"><button type="button" class="btn ghost" id="fc">Cancel</button><button class="btn" id="fs" type="submit">Save</button></div>`;
   $('#dlg').showModal();
   $('#fc').onclick=()=>$('#dlg').close();
   $('#frm').onsubmit=async e=>{
     e.preventDefault();
     const o={};new FormData($('#frm')).forEach((v,key)=>{const t=c.f.find(f=>f[0]===key)[2];o[key]=(t==='money'||t==='number')?Number(v||0):v});
+    c.f.filter(f=>f[2]==='check').forEach(f=>{o[f[0]]=$('#frm').elements[f[0]].checked?1:0});
     if(k==='transactions'&&!o.account_id){$('#ferr').textContent='Add an account first.';return}
     try{await api(row?`${k}/${row.id}`:k,row?'PUT':'POST',o);$('#dlg').close();go(cur)}
     catch(x){$('#ferr').textContent=x.message}

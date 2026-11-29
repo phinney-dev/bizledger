@@ -1,10 +1,46 @@
 const T = {
-  items: { cols: ['name','sku','qty','unit','cost','price','reorder'], order: 'name' },
-  assets: { cols: ['name','category','purchased','cost','notes'], order: 'purchased DESC, id DESC' },
-  expenses: { cols: ['date','category','description','amount','account_id'], order: 'date DESC, id DESC' },
-  accounts: { cols: ['name','type','opening'], order: 'name' },
-  transactions: { cols: ['account_id','date','description','amount'], order: 'date DESC, id DESC' },
+  items: { cols: ['name','sku','qty','unit','cost','price','reorder','notes'], order: 'name' },
+  assets: { cols: ['name','category','vendor','model','serial','status','location','purchased','warranty','cost','notes'], order: 'purchased DESC, id DESC' },
+  expenses: { cols: ['date','category','description','amount','account_id','notes'], order: 'date DESC, id DESC' },
+  accounts: { cols: ['name','type','opening','notes'], order: 'name' },
+  transactions: { cols: ['account_id','date','description','amount','notes'], order: 'date DESC, id DESC' },
+  notes: { cols: ['title','body','pinned','created'], order: 'pinned DESC, id DESC' },
 };
+
+// Columns the global search looks in (plain columns or SQL expressions).
+const S = {
+  items: ['name','sku','unit','notes'],
+  assets: ['name','category','vendor','model','serial','status','location','purchased','warranty','notes'],
+  expenses: ['date','category','description','notes','CAST(amount AS TEXT)'],
+  accounts: ['name','type','notes'],
+  transactions: ['date','description','notes','CAST(amount AS TEXT)'],
+  notes: ['title','body'],
+};
+
+// Older databases get the new columns and the notes table added automatically, once per server start.
+const ADD = {
+  items: { notes: 'TEXT' },
+  assets: { vendor: 'TEXT', model: 'TEXT', serial: 'TEXT', status: "TEXT DEFAULT 'In use'", location: 'TEXT', warranty: 'TEXT' },
+  expenses: { notes: 'TEXT' },
+  accounts: { notes: 'TEXT' },
+  transactions: { notes: 'TEXT' },
+};
+let schemaReady = null;
+async function migrate(db) {
+  const stmts = [db.prepare('CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT,pinned INTEGER NOT NULL DEFAULT 0,created TEXT)')];
+  for (const [t, cols] of Object.entries(ADD)) {
+    const have = new Set((await db.prepare(`PRAGMA table_info(${t})`).all()).results.map(r => r.name));
+    for (const [c, def] of Object.entries(cols)) if (!have.has(c)) stmts.push(db.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`));
+  }
+  await db.batch(stmts);
+}
+function ensureSchema(db) {
+  if (!schemaReady) schemaReady = migrate(db).catch(async e => {
+    schemaReady = null;
+    await migrate(db); // two requests may race on the first start; the second pass finds the columns already there
+  });
+  return schemaReady;
+}
 const enc = new TextEncoder();
 const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', ...h } });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -88,6 +124,7 @@ export async function onRequest({ request, env, params }) {
   }
 
   if (!(await authed(request, env))) return json({ error: 'Login required' }, 401);
+  try { await ensureSchema(db); } catch (e) { return json({ error: 'Could not update the database tables: ' + (e.message || e) }, 500); }
 
   if (res === 'password' && m === 'POST') {
     const { current = '', password = '' } = await request.json().catch(() => ({}));
@@ -111,13 +148,31 @@ export async function onRequest({ request, env, params }) {
 
   if (res === 'summary') {
     const month = new Date().toISOString().slice(0, 8) + '01';
-    const [a, b, c, d] = await db.batch([
+    const [a, b, c, d, e, f, g, h] = await db.batch([
       db.prepare('SELECT COALESCE(SUM(qty*cost),0) stock, COALESCE(SUM(CASE WHEN reorder>0 AND qty<=reorder THEN 1 ELSE 0 END),0) low FROM items'),
       db.prepare('SELECT COALESCE(SUM(cost),0) assets FROM assets'),
       db.prepare('SELECT COALESCE(SUM(amount),0) spent FROM expenses WHERE date>=?').bind(month),
       db.prepare(`SELECT a.id,a.name,a.type, a.opening + COALESCE((SELECT SUM(amount) FROM transactions WHERE account_id=a.id),0) - COALESCE((SELECT SUM(amount) FROM expenses WHERE account_id=a.id),0) AS balance FROM accounts a ORDER BY a.name`),
+      db.prepare("SELECT id,name,qty,unit,reorder FROM items WHERE reorder>0 AND qty<=reorder ORDER BY name LIMIT 10"),
+      db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) type, COUNT(*) n, COALESCE(SUM(cost),0) value, SUM(CASE WHEN status='Faulty' THEN 1 ELSE 0 END) faulty FROM assets GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY n DESC, type"),
+      db.prepare("SELECT id,name,warranty FROM assets WHERE warranty IS NOT NULL AND warranty<>'' AND warranty<=date('now','+60 days') AND COALESCE(status,'')<>'Retired' ORDER BY warranty LIMIT 10"),
+      db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) category, SUM(amount) total FROM expenses WHERE date>=? GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY total DESC LIMIT 8").bind(month),
     ]);
-    return json({ ...a.results[0], ...b.results[0], ...c.results[0], accounts: d.results });
+    return json({ ...a.results[0], ...b.results[0], ...c.results[0], accounts: d.results, lowItems: e.results, byType: f.results, warranty: g.results, spendCats: h.results });
+  }
+
+  if (res === 'search' && m === 'GET') {
+    const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 80);
+    const terms = q.split(/\s+/).filter(Boolean).slice(0, 5);
+    if (!terms.length) return json({ q, results: {} });
+    const names = Object.keys(S);
+    const stmts = names.map(t => {
+      const where = terms.map(() => '(' + S[t].map(c => `${c} LIKE ? ESCAPE '\\'`).join(' OR ') + ')').join(' AND ');
+      const binds = terms.flatMap(w => S[t].map(() => '%' + w.replace(/[\\%_]/g, '\\$&') + '%'));
+      return db.prepare(`SELECT * FROM ${t} WHERE ${where} ORDER BY ${T[t].order} LIMIT 10`).bind(...binds);
+    });
+    const out = await db.batch(stmts);
+    return json({ q, terms, results: Object.fromEntries(names.map((t, i) => [t, out[i].results]).filter(([, r]) => r.length)) });
   }
 
   const t = T[res];
