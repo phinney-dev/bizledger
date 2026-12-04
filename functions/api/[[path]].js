@@ -148,7 +148,7 @@ export async function onRequest({ request, env, params }) {
 
   if (res === 'summary') {
     const month = new Date().toISOString().slice(0, 8) + '01';
-    const [a, b, c, d, e, f, g, h] = await db.batch([
+    const [a, b, c, d, e, f, g, h, i, j] = await db.batch([
       db.prepare('SELECT COALESCE(SUM(qty*cost),0) stock, COALESCE(SUM(CASE WHEN reorder>0 AND qty<=reorder THEN 1 ELSE 0 END),0) low FROM items'),
       db.prepare('SELECT COALESCE(SUM(cost),0) assets FROM assets'),
       db.prepare('SELECT COALESCE(SUM(amount),0) spent FROM expenses WHERE date>=?').bind(month),
@@ -157,8 +157,10 @@ export async function onRequest({ request, env, params }) {
       db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) type, COUNT(*) n, COALESCE(SUM(cost),0) value, SUM(CASE WHEN status='Faulty' THEN 1 ELSE 0 END) faulty FROM assets GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY n DESC, type"),
       db.prepare("SELECT id,name,warranty FROM assets WHERE warranty IS NOT NULL AND warranty<>'' AND warranty<=date('now','+60 days') AND COALESCE(status,'')<>'Retired' ORDER BY warranty LIMIT 10"),
       db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) category, SUM(amount) total FROM expenses WHERE date>=? GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY total DESC LIMIT 8").bind(month),
+      db.prepare('SELECT id,name,notes FROM items WHERE qty<=0 ORDER BY name LIMIT 15'),
+      db.prepare("SELECT id,name,category,notes FROM assets WHERE status='Borrowed' ORDER BY name LIMIT 15"),
     ]);
-    return json({ ...a.results[0], ...b.results[0], ...c.results[0], accounts: d.results, lowItems: e.results, byType: f.results, warranty: g.results, spendCats: h.results });
+    return json({ ...a.results[0], ...b.results[0], ...c.results[0], accounts: d.results, lowItems: e.results, byType: f.results, warranty: g.results, spendCats: h.results, outItems: i.results, lent: j.results });
   }
 
   if (res === 'search' && m === 'GET') {

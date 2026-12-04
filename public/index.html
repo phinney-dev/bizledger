@@ -79,6 +79,12 @@ tr.nr td{padding-top:0;white-space:normal;overflow:visible;text-overflow:clip}
 .nb{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--mute);text-align:left;cursor:pointer;white-space:pre-wrap;word-break:break-word;max-width:100%}
 .nb b{color:var(--ink);font-weight:600}
 .nb:hover{color:var(--ink)}
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.seg button{border:1px solid var(--rule);background:var(--panel);padding:7px 14px;border-radius:999px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.seg button b{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.seg button.on{background:var(--teal);border-color:var(--teal);color:#fff}.seg button.on b{color:#fff}
+.seg button.z{opacity:.55}
+.hint{color:var(--mute);font-size:13px;margin:0 0 14px}
 .fbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 14px}
 .fbar label{display:flex;align-items:center;gap:6px;margin:0}
 .fbar select{width:auto;padding:5px 8px}
@@ -143,7 +149,7 @@ const newest=(r,k)=>{const d=DK[k];return r.sort((a,b)=>(d?String(b[d]||'').loca
 const syncBtn=()=>`<span class="stamp">${lastSync?'Synced '+lastSync:''}</span><button class="btn ghost" data-s="1">Sync</button>`;
 
 // f: [key,label,type,default,options]
-const STATUS=['In use','In stock','Faulty','Retired'];
+const STATUS=['In use','In stock','Borrowed','Faulty','Retired'];
 const R={
  items:{label:'Inventory',one:'item',f:[['name','Item','text'],['sku','SKU','text'],['qty','In stock','number',0],['unit','Unit','text','pcs'],['cost','Cost each','money',0],['price','Selling price','money',0],['reorder','Reorder at','number',0],['notes','Notes','note']]},
  assets:{label:'Assets',one:'asset',f:[['name','Asset','text'],['category','Type (e.g. Routers, Switches)','text'],['vendor','Vendor / brand','text'],['model','Model','text'],['serial','Serial number','text'],['status','Status','select','In use',STATUS],['location','Location / assigned to','text'],['purchased','Date bought','date',today()],['warranty','Warranty ends','date'],['cost','Cost','money',0],['notes','Notes','note']]},
@@ -262,6 +268,7 @@ async function go(k){
     if(k==='overview')return await overview();
     if(k==='accounts')return await accountsView();
     if(k==='assets')return await assetsView();
+    if(k==='items')return await itemsView();
     if(k==='notes')return await notesView();
     await listView(k);
   }catch(e){if(e.message!=='auth')$('#main').innerHTML=`<p class="err">${e.message}</p>`}
@@ -285,6 +292,8 @@ async function overview(){
   ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${num(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
   ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${num(c.total)}</td></tr>`).join('')):'')}
   ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
+  ${sec('Out of stock (the note says who has it)',s.outItems.length?tw('<th>Item</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td style="white-space:normal">${esc(i.notes)}</td></tr>`).join('')):'')}
+  ${sec('Borrowed assets',s.lent.length?tw('<th>Asset</th><th>Type</th><th>Note</th>',s.lent.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td>${esc(a.category)}</td><td style="white-space:normal">${esc(a.notes)}</td></tr>`).join('')):'')}
   ${sec('Warranty ending within 60 days',s.warranty.length?tw('<th>Asset</th><th>Warranty ends</th>',s.warranty.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td class="${a.warranty<t0?'neg':'low'}">${esc(a.warranty)}${a.warranty<t0?' (expired)':''}</td></tr>`).join('')):'')}
   ${sec('Pinned notes',pinned.length?`<div class="cards">${pinned.map(n=>noteCard(n,false)).join('')}</div>`:'')}`;
 }
@@ -307,7 +316,7 @@ function cell(k,r,[key,,t]){
   if(k==='assets'&&key==='warranty'&&r.warranty&&r.status!=='Retired'){if(r.warranty<today()){cls+=' neg';v+=' (expired)'}else if(r.warranty<=addDays(60))cls+=' low'}
   return `<td class="${cls}"${attr}>${v}</td>`;
 }
-const COLW={assets:{name:16,category:10,vendor:11,model:12,serial:11,status:7,location:14,purchased:11,warranty:11,cost:8}};
+const COLW={items:{name:26,sku:12,qty:11,unit:8,cost:12,price:12,reorder:11},assets:{name:16,category:10,vendor:11,model:12,serial:11,status:7,location:14,purchased:11,warranty:11,cost:8}};
 function table(k,rows,o={}){
   const c=R[k],extra=o.extra,nf=c.f.find(f=>f[2]==='note'),cols=c.f.filter(f=>f[2]!=='note'&&!(o.skip||[]).includes(f[0]));
   if(!rows.length)return `<div class="tw"><div class="empty">No ${c.label.toLowerCase()} yet. Use the Add button to record your first ${c.one}.</div></div>`;
@@ -368,10 +377,12 @@ function renderAssets(){
   else if(!rows.length)body='<div class="tw"><div class="empty">No assets with this status.</div></div>';
   else if(g==='none')body=table('assets',rows);
   else body=groupsHtml(rows,g);
+  const cnt={};all.forEach(r=>{const x=r.status||'In use';cnt[x]=(cnt[x]||0)+1});
+  const seg=`<div class="seg">${[['','All',all.length],...STATUS.map(x=>[x,x,cnt[x]||0])].map(([v,l,n])=>`<button data-tab="assets:${v}" class="${aState.status===v?'on':''}${n?'':' z'}">${l}<b>${n}</b></button>`).join('')}</div>`;
   $('#main').innerHTML=`<div class="bar"><h2>Assets</h2><div class="tools">${syncBtn()}${expBtn('assets')}<button class="btn" data-a="assets">Add asset</button></div></div>
+  ${seg}
   <div class="fbar">
    <label>Group by <select data-ag="1">${opt([['category','Type, then vendor'],['vendor','Vendor'],['status','Status'],['location','Location'],['none','No grouping']],g)}</select></label>
-   <label>Status <select data-as="1">${opt([['','All'],...STATUS.map(x=>[x,x])],aState.status)}</select></label>
    <span class="stamp">${rows.length} asset${rows.length===1?'':'s'} · ${kes(total)}</span>
    ${g!=='none'&&rows.length?'<button class="btn ghost sm" data-all="collapse">Collapse all</button><button class="btn ghost sm" data-all="expand">Expand all</button>':''}
   </div>${body}`;
@@ -379,8 +390,22 @@ function renderAssets(){
 $('#main').addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.grp')){d.open?aCollapsed.delete(d.dataset.g):aCollapsed.add(d.dataset.g)}},true);
 $('#main').onchange=e=>{
   if(e.target.dataset.ag){aState.group=e.target.value;renderAssets()}
-  if(e.target.dataset.as!==undefined&&e.target.matches('[data-as]')){aState.status=e.target.value;renderAssets()}
 };
+
+// ----- Inventory: your working bag, grouped automatically into in stock / out of stock -----
+let iState={tab:''};
+async function itemsView(){cache.items=newest(await api('items'),'items');renderItems()}
+function renderItems(){
+  const all=cache.items||[],inn=all.filter(r=>Number(r.qty)>0),out=all.filter(r=>!(Number(r.qty)>0));
+  const seg=`<div class="seg">${[['','All',all.length],['in','In stock',inn.length],['out','Out of stock',out.length]].map(([v,l,n])=>`<button data-tab="items:${v}" class="${iState.tab===v?'on':''}${n?'':' z'}">${l}<b>${n}</b></button>`).join('')}</div>`;
+  const grp=(id,label,rows,showVal)=>`<details class="grp" data-g="items:${id}" ${aCollapsed.has('items:'+id)?'':'open'}><summary><b>${label}</b><span class="stamp">${rows.length} item${rows.length===1?'':'s'}${showVal?' · '+kes(rows.reduce((t,r)=>t+Number(r.qty)*Number(r.cost),0))+' at cost':''}</span></summary>${table('items',rows)}</details>`;
+  const parts=[['in','In stock',inn,true],['out','Out of stock',out,false]].filter(([id,,rows])=>(!iState.tab||iState.tab===id)&&rows.length);
+  const body=!all.length?table('items',[]):parts.length?parts.map(([id,l,rows,v])=>grp(id,l,rows,v)).join(''):'<div class="tw"><div class="empty">Nothing here.</div></div>';
+  $('#main').innerHTML=`<div class="bar"><h2>Inventory</h2><div class="tools">${syncBtn()}${expBtn('items')}<button class="btn" data-a="items">Add item</button></div></div>
+  ${seg}
+  <p class="hint">Grouped automatically: in stock means a quantity above 0. When you lend something out, set its quantity to 0 and write who has it in Notes. It moves to Out of stock and the note stays visible.</p>
+  ${body}`;
+}
 
 // ----- Notes -----
 function noteCard(r,actions=true){
@@ -444,6 +469,7 @@ function flash(kind,id){
 async function openHit(kind,id){
   closeG();$('#gs').blur();
   if(kind==='assets')aState.status='';
+  if(kind==='items')iState.tab='';
   await go(SECT[kind][1]);flash(kind,id);
 }
 
@@ -465,6 +491,7 @@ $('#main').onclick=e=>{
   if(b.dataset.x){exportCsv(b.dataset.x);return}
   if(b.dataset.open){const[k,id]=b.dataset.open.split(':');openHit(k,id);return}
   if(b.dataset.all){document.querySelectorAll('#main details.grp').forEach(d=>d.open=b.dataset.all==='expand');return}
+  if(b.dataset.tab!==undefined){const i=b.dataset.tab.indexOf(':'),k=b.dataset.tab.slice(0,i),v=b.dataset.tab.slice(i+1);if(k==='assets'){aState.status=v;renderAssets()}else{iState.tab=v;renderItems()}return}
   if(b.dataset.a)form(b.dataset.a);
   if(b.dataset.e){const[k,id,f]=b.dataset.e.split(':');form(k,cache[k].find(r=>r.id==id),f)}
   if(b.dataset.d){const[k,id]=b.dataset.d.split(':');removeRow(k,id)}
