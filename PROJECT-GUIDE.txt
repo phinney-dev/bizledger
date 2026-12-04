@@ -1,0 +1,720 @@
+==============================================================================
+BIZLEDGER - COMPLETE PROJECT GUIDE
+==============================================================================
+Written 4 December 2026 for the owner (GitHub: phinney-dev).
+
+This guide explains the whole project: every file, how the pieces fit
+together, the database, logins and emails, Cloudflare, how to change and
+deploy it, how to back it up, and what to do when something breaks.
+
+IMPORTANT - what this guide can and cannot show
+  * Everything about the CODE comes from reading the actual files in this zip.
+  * Cloudflare settings (secrets, domains, bindings) live in your Cloudflare
+    dashboard, which cannot be seen from the code. Those parts are described
+    as "what the code expects" plus a checklist to verify in the dashboard.
+  * No passwords, API keys or database records are in this zip. Passwords and
+    keys are never stored in the code (see section 6). Your business records
+    live only in the Cloudflare D1 database (see sections 4 and 11).
+  * Do NOT type real passwords or keys into this file. It is committed to
+    GitHub along with the code.
+
+CONTENTS
+   1. What BizLedger is
+   2. The big picture (how the pieces fit)
+   3. Every file in this folder
+   4. The database (tables, columns, how it was created)
+   5. The backend (API) - every endpoint
+   6. Logins, passwords, sessions and emails
+   7. The interface (what each screen does)
+   8. Cloudflare explained (Pages, Functions/Workers, D1, secrets, domain)
+   9. GitHub and the deploy flow
+  10. Day-to-day: change something and publish it (PowerShell)
+  11. Backups, restore and recovery
+  12. Setting everything up from zero (new computer or new account)
+  13. Troubleshooting
+  14. History of changes
+  15. Limits and ideas for later
+  16. Quick reference card
+
+
+==============================================================================
+1. WHAT BIZLEDGER IS
+==============================================================================
+A private business manager for ONE owner. It runs in the browser (phone or
+computer) and keeps:
+
+  Inventory   the stuff you stock or carry, in two sections: Working bag
+              (tools and equipment you carry) and Toolkit (liquids and
+              materials used up daily on installations). Each section is
+              grouped automatically into In stock and Out of stock.
+  Assets      equipment you own (routers, switches, access points, tools),
+              with vendor, model, serial number, status, location, warranty.
+  Expenses    money spent, by category, optionally paid from an account.
+  Accounts    cash, M-Pesa, bank etc., with balances worked out for you,
+              plus "money in and out" entries.
+  Notes       free notes (pin important ones), plus a Notes box on every
+              record.
+  Search      one search bar that searches everything at once.
+
+Live address: https://manager.loopcore.work  (custom domain)
+The README also mentions a default Cloudflare address of the form
+https://bizledger-....pages.dev (used as APP_URL for reset emails).
+
+Money is in Kenya shillings (shown as KES). Dates are YYYY-MM-DD.
+
+
+==============================================================================
+2. THE BIG PICTURE
+==============================================================================
+
+   Your browser
+       |  1. loads the page (HTML/CSS/JavaScript)
+       v
+   Cloudflare Pages  ---- serves the folder  public/  (index.html)
+       |
+       |  2. the page calls  /api/...  (login, items, assets, search ...)
+       v
+   Cloudflare Pages Function  ---- the file  functions/api/[[path]].js
+       |   (this is a small Cloudflare Worker that Pages runs for you)
+       |
+       |  3. reads and writes records
+       v
+   Cloudflare D1 database  "bizledger-db"   (reached through the name  DB)
+
+   Code lives in GitHub (phinney-dev/bizledger, branch main).
+   Every time you push to main, Cloudflare rebuilds and publishes it.
+
+Three separate "places" hold three separate things:
+   GitHub      = the code (safe copy of your files)
+   Cloudflare  = runs the code, and holds the secrets and the database
+   D1 database = your actual business records (NOT in GitHub)
+
+So: pushing code never changes your records, and your records are not backed
+up by GitHub. Back the database up separately (section 11).
+
+
+==============================================================================
+3. EVERY FILE IN THIS FOLDER
+==============================================================================
+bizledger/
+  PROJECT-GUIDE.txt      This document.
+  README.md              Short version of the essentials (shown on GitHub).
+  .gitignore             Tells git to ignore .wrangler/, node_modules/ and
+                         backup*.sql, so backups are never uploaded.
+  wrangler.toml          Cloudflare project settings:
+                           name = "bizledger"            (the Pages project)
+                           compatibility_date = "2025-01-01"
+                           pages_build_output_dir = "public"
+                           [[d1_databases]] binding = "DB"
+                           database_name = "bizledger-db"
+                           database_id = (the database's ID, not a secret)
+                         The binding name DB is how the backend code reaches
+                         the database. Do not rename it.
+  schema.sql             The SQL that creates all tables (section 4). Safe to
+                         run again: it only creates what is missing.
+  public/
+    index.html           The ENTIRE interface in one file: HTML, CSS and
+                         JavaScript. No framework, no build step. Cloudflare
+                         serves this folder as the website.
+  functions/
+    api/
+      [[path]].js        The ENTIRE backend in one file. The double square
+                         brackets in the name mean "catch everything under
+                         /api/". So /api/items, /api/login, /api/search ...
+                         all run this one file.
+
+There is no package.json, no build command and no server to manage. That is
+deliberate: fewer moving parts.
+
+Files you must never put in the code: passwords, API keys, backup .sql files.
+
+
+==============================================================================
+4. THE DATABASE
+==============================================================================
+Type: Cloudflare D1 (SQLite). Name: bizledger-db. Binding in code: DB.
+
+How it was created (once, by you):
+   a) The database was created in Cloudflare (dashboard, or
+      "npx wrangler d1 create bizledger-db"), giving it an ID that is
+      written in wrangler.toml.
+   b) The tables were created by running schema.sql:
+      npx wrangler d1 execute bizledger-db --remote --file=schema.sql
+   c) The database is linked to the Pages project through the D1 binding
+      called DB.
+
+Automatic upgrades: when you sign in, the backend checks the tables and adds
+any columns or tables that newer versions of the app need (vendor, model,
+serial, status, location, warranty on assets; notes on every table; the notes
+table). This runs once per server start and is safe to repeat. You never have
+to run SQL by hand for app updates. (Function: migrate()/ensureSchema() in
+[[path]].js.)
+
+TABLES
+
+items         Inventory (your working bag and toolkit)
+   id, name (required), section ('Working bag' or 'Toolkit'; default
+   'Working bag'), sku, qty, unit (default 'pcs'; e.g. bottles, rolls),
+   cost (each), price (selling price), reorder (warn level), notes
+   Rule: qty above 0 = In stock; qty 0 or less = Out of stock.
+
+assets        Equipment you own
+   id, name (required), category (shown as "Type": Routers, Switches...),
+   vendor, model, serial, status, location, purchased (date), warranty
+   (date), cost, notes
+   status is one of: In use, In stock, Borrowed, Faulty, Retired.
+   (Old rows without a status count as In use.)
+
+accounts      Cash / M-Pesa / bank
+   id, name (required), type (default 'Cash'), opening (opening balance),
+   notes
+   Balance is NOT stored. It is calculated:
+   opening + all money-in/out entries - all expenses paid from the account.
+
+expenses      Money spent
+   id, date (required), category, description, amount,
+   account_id (which account paid; empty = "Not tracked"), notes
+
+transactions  Money in and out of accounts
+   id, account_id (required), date (required), description,
+   amount (+ money in, - money out), notes
+
+notes         Stand-alone notes
+   id, title (required), body, pinned (0/1), created (date)
+
+auth          Login settings (key / value pairs)
+   'pw'    the password, stored as a salted hash. Never plain text.
+           Format: salt$hash  (PBKDF2, SHA-256, 100,000 rounds, 16-byte salt)
+   'sv'    "session version". Changing the password changes this number,
+           which signs out every device at once.
+   'nopw'  '1' means the password is switched OFF (anyone with the link can
+           use the app). Absent means the password is ON.
+
+resets        Password-reset links
+   id, token_hash (the link's secret stored only as a hash), created,
+   expires (15 minutes after created), used
+
+Indexes: ix_exp_date (expenses by date), ix_tx_acc (entries by account).
+
+Relationships: expenses.account_id and transactions.account_id point to
+accounts.id. Deleting an account is handled for you: its money in/out
+entries are deleted, and expenses that used it are kept and become
+"Not tracked" (the app asks you to confirm and tells you the numbers).
+
+
+==============================================================================
+5. THE BACKEND (API)
+==============================================================================
+One file: functions/api/[[path]].js. All answers are JSON.
+
+PUBLIC (no login needed)
+  POST /api/login      body {password}. Checks it; on success sets the
+                       session cookie.
+  POST /api/logout     clears the cookie.
+  POST /api/forgot     emails a reset link (section 6).
+  POST /api/reset      body {token, password}. Sets a new password.
+
+NEEDS LOGIN (anything else; answered 401 "Login required" otherwise)
+  POST /api/password   body {current, password}. Change password.
+  GET  /api/security   {protected: true/false}.
+  POST /api/security   turn the password off ({enable:false, current}) or
+                       back on ({enable:true}).
+  GET  /api/summary    all the numbers for the Overview: stock value, assets
+                       total, spent this month, balances, assets by type,
+                       spending by category, low stock, out-of-stock items,
+                       borrowed assets, warranties ending in 60 days.
+  GET  /api/search?q=  global search. Words are split; every word must match
+                       somewhere in a record (name, vendor, model, serial,
+                       location, notes, amounts, dates ...). Up to 10 hits
+                       per area. Safe against special characters.
+  Records (items, assets, expenses, accounts, transactions, notes):
+       GET    /api/<area>          list everything
+       POST   /api/<area>          add one
+       PUT    /api/<area>/<id>     change one
+       DELETE /api/<area>/<id>     delete one
+       GET    /api/accounts/<id>/usage   how many expenses/entries use it
+
+Safety built in: each area has a fixed list of allowed columns, so unknown
+fields are ignored; all values go to the database as bound parameters (never
+pasted into SQL), which blocks SQL injection.
+
+Environment names the backend reads: ADMIN_PASSWORD, SESSION_SECRET,
+RESEND_API_KEY, RESET_EMAIL, APP_URL, RESET_FROM, and the database binding DB.
+If ADMIN_PASSWORD or SESSION_SECRET is missing, every call answers
+"Set ADMIN_PASSWORD and SESSION_SECRET in Cloudflare".
+
+
+==============================================================================
+6. LOGINS, PASSWORDS, SESSIONS AND EMAILS
+==============================================================================
+WHO CAN LOG IN
+  One owner, one password. There is no username and no list of users.
+
+WHERE THE PASSWORD COMES FROM (checked in this order)
+  1. If a password was ever set inside the app (Settings > Change password,
+     or an email reset), its hash is in the database (auth key 'pw') and
+     THAT is what is checked.
+  2. Otherwise the first password is the Cloudflare secret ADMIN_PASSWORD.
+  So ADMIN_PASSWORD only matters until you change the password in the app.
+  The password must be at least 10 characters when you change it.
+  Passwords you type are trimmed of spaces at both ends.
+
+STAYING SIGNED IN
+  After login the server gives the browser a cookie named "s" that contains
+  an expiry time, the session version and a signature made with
+  SESSION_SECRET. The cookie is HttpOnly (page scripts cannot read it),
+  Secure (https only) and SameSite=Strict. It lasts 30 days.
+  If SESSION_SECRET is changed, every cookie becomes invalid (everyone is
+  signed out). Changing the password also signs everyone out.
+
+AUTOMATIC SIGN-OUT
+  The page signs you out after 2 minutes with no mouse, keyboard, touch or
+  scroll activity (and checks again when you return to the tab). It clears
+  everything from the screen, including the search box, and shows the login
+  box with a message. This only runs while the password is switched on.
+
+SWITCHING THE PASSWORD OFF
+  Settings > "Turn off password" (asks for the current password and a
+  confirmation). Then anyone with the link can read and change everything.
+  Turn it back on from Settings. Not recommended.
+
+FORGOT PASSWORD (email)
+  1. On the login box click the forgot-password link.
+  2. The server creates a random 32-byte token, stores only its hash with a
+     15-minute expiry, and emails a link  <APP_URL>/#reset=<token>.
+  3. Limits: at most 5 requests per hour and 1 minute between requests.
+  4. Opening the link shows the "new password" screen. The token works once.
+  5. Saving the new password stores its hash, signs out all devices and
+     deletes the pending reset links.
+  The email ALWAYS goes to the single address saved in RESET_EMAIL. There is
+  no field to type another address, so a stranger cannot redirect it.
+
+EMAIL SERVICE
+  Emails are sent through Resend (resend.com) using the secret
+  RESEND_API_KEY. The sender is RESET_FROM, default
+  "BizLedger <onboarding@resend.dev>". Resend's shared test sender normally
+  only delivers to the email address that owns the Resend account. To send
+  from your own domain, verify the domain inside Resend and set RESET_FROM
+  to an address on it. If the email does not arrive, check spam, the Resend
+  dashboard (Logs) and that RESET_EMAIL is correct.
+
+THE SECRETS (set in Cloudflare, never in code)
+  ADMIN_PASSWORD   first password (until changed in the app)
+  SESSION_SECRET   long random text, 30+ characters. Keep it stable.
+  RESEND_API_KEY   key from resend.com
+  RESET_EMAIL      the address that receives reset links
+  APP_URL          the site address used inside the reset link, e.g.
+                   https://manager.loopcore.work  (no slash at the end)
+  RESET_FROM       optional sender name/address
+  Values are not stored in this zip. Keep a copy of them in a password
+  manager so you can rebuild the project if you ever lose the dashboard.
+
+OTHER ACCOUNTS INVOLVED (names only, no passwords here)
+  GitHub account: phinney-dev   (repo: phinney-dev/bizledger)
+  Git commit emails seen in the history:
+      eloopcore@gmail.com               (commits made from PowerShell)
+      phinneysoftwares2022@gmail.com    (uploads done on the GitHub website)
+  Cloudflare account: the one that owns the "bizledger" Pages project and
+  the "bizledger-db" database.
+  Resend account: the one that owns RESEND_API_KEY.
+
+
+==============================================================================
+7. THE INTERFACE - WHAT EACH SCREEN DOES
+==============================================================================
+Everything is in public/index.html. Left menu: Overview, Inventory, Assets,
+Expenses, Accounts, Notes, Settings, Sign out. On a phone the menu is a row
+at the top.
+
+SEARCH BAR (top of every page)
+  Press / or Ctrl+K to jump into it. Type any words, for example
+  "mikrotik switch", a serial number, a person's name from a note, or an
+  amount. Results are grouped (Inventory, Assets, Expenses, Accounts, Money
+  in and out, Notes) with matching words highlighted. Use the arrow keys and
+  Enter, or click. The app opens the right tab, opens the right group and
+  flashes the row. Esc clears the search.
+
+OVERVIEW
+  Cards: stock value, assets total, spent this month, items at/below reorder
+  level. Then: account balances, assets by type (count, cost, faulty),
+  spending this month by category, running low, OUT OF STOCK (with the note
+  that says who has it), BORROWED ASSETS (with notes), warranties ending in
+  60 days, and your pinned notes.
+
+INVENTORY (Working bag and Toolkit)
+  Two rows of tabs, each with counts:
+    Section: All / Working bag / Toolkit
+    Stock:   All / In stock / Out of stock
+  Working bag = tools and equipment you carry to installations.
+  Toolkit     = liquids and materials you use up daily (cleaning liquid,
+                glue, tape, cable ties, connectors ...).
+  Pick the Section when you add or edit an item; use the Unit box for
+  bottles, rolls, packs, tubes, ml and so on (suggestions are offered).
+  In stock = quantity above 0. Out of stock = quantity 0, automatically.
+  Every row has a small - and + button next to the quantity. Press - each
+  time you use one; when the last one is used the item moves to Out of stock
+  by itself, and it also appears in the Overview's Out of stock list. Press +
+  when you restock. Set "Reorder at" on a toolkit item to see it turn amber
+  (and appear in "Running low") before it runs out.
+  Lending a tool: press - (or edit it and set quantity to 0) and write who
+  has it in Notes
+  (for example "Borrowed by Kamau, returning Friday"). It moves to Out of
+  stock automatically and the note is visible on the row. When it returns,
+  set the quantity back to 1.
+  Quantities at or below the "Reorder at" level show in amber.
+
+ASSETS
+  Status tabs with counts: All, In use, In stock, Borrowed, Faulty, Retired.
+  "Group by": Type then Vendor (default), Vendor, Status, Location, or none.
+  Each group shows its count, total cost and faulty count. Groups collapse
+  and expand (Collapse all / Expand all) and remember what you closed.
+  Warranty dates turn amber within 60 days and red when expired.
+  Type and Vendor boxes suggest values you already used, to keep spelling
+  consistent. (Note: "Router" and "Routers" are different words and make two
+  groups - pick one spelling.)
+
+EXPENSES / ACCOUNTS
+  Expenses: date, category, description, amount, which account paid.
+  Accounts: balances are calculated; below them the "Money in and out" list
+  (+ in, - out). Deleting an account asks for confirmation and states what
+  will happen to its entries and expenses.
+
+NOTES
+  Cards, newest first, pinned ones on top. Pinned notes also appear on the
+  Overview.
+
+NOTES ON EVERYTHING
+  Inventory, assets, expenses, accounts and money entries all have a Notes
+  box. The note shows in full on its own line under the row (not hidden).
+  Click a note line to edit it directly.
+
+TABLES
+  Tables use the full screen width, columns line up between groups, and
+  Edit/Delete stay pinned at the right edge. If the screen is too narrow, a
+  scroll bar appears only on the table.
+
+EXPORT
+  "Export CSV" on every list downloads a spreadsheet file (opens in Excel).
+
+SETTINGS
+  Change password, switch the password off/on.
+
+SYNC
+  "Sync" re-reads the data from the server (useful when you used the app on
+  another device).
+
+
+==============================================================================
+8. CLOUDFLARE EXPLAINED
+==============================================================================
+The dashboard area is called "Workers & Pages". This project uses:
+
+PAGES PROJECT  named "bizledger"
+  Hosts the website. It is connected to the GitHub repo
+  phinney-dev/bizledger, branch main (the production branch).
+  Build settings: no build command; output directory "public".
+  Each push to main creates a new "deployment". A deployment can be Success
+  or Failed; its build log is on the Deployments page.
+  Pushes to other branches create "preview" deployments, which do NOT change
+  the live site.
+
+PAGES FUNCTIONS (this is the "Worker" part)
+  Any file inside the functions/ folder becomes server code that runs on
+  Cloudflare's network. Pages turns functions/api/[[path]].js into a Worker
+  for you. There is NO separate stand-alone Worker in this project, no
+  scheduled jobs (cron), and no KV, R2 or Queues. One function file answers
+  every /api/... request.
+  Its "environment" (env) contains the secrets and the DB binding.
+
+D1 DATABASE  "bizledger-db"
+  Cloudflare's SQLite database. The Pages project reaches it through the
+  binding DB. Dashboard: Storage & Databases > D1 > bizledger-db. The
+  "Console" tab runs SQL, for example:
+      SELECT * FROM assets;
+  The "Tables" view lets you browse rows.
+
+SECRETS / VARIABLES
+  Pages project > Settings > Variables and Secrets (names may vary slightly):
+  the six names in section 6. Setting one from PowerShell:
+      'the-value' | npx wrangler pages secret put NAME --project-name bizledger
+  A new or changed secret takes effect on the NEXT deployment, so redeploy
+  (push any small change, or "Retry deployment" in the dashboard).
+
+BINDINGS
+  Pages project > Settings > Bindings (or Functions): D1 database binding,
+  variable name DB, database bizledger-db. wrangler.toml also declares it.
+
+DOMAIN
+  manager.loopcore.work is a custom domain on the Pages project (Custom
+  domains tab). The DNS for loopcore.work is managed in Cloudflare. The
+  free *.pages.dev address also works.
+
+CHECKLIST TO VERIFY IN THE DASHBOARD (cannot be seen from the code)
+  [ ] Pages project "bizledger" > Settings > Builds: production branch main,
+      build output "public", no build command.
+  [ ] Settings > Variables and Secrets contains all of: ADMIN_PASSWORD,
+      SESSION_SECRET, RESEND_API_KEY, RESET_EMAIL, APP_URL.
+  [ ] Settings > Bindings has D1 variable DB -> bizledger-db.
+  [ ] Custom domains lists manager.loopcore.work as Active.
+  [ ] Deployments: the newest one is Success and shows your latest commit.
+  [ ] D1 > bizledger-db has the tables in section 4.
+  [ ] Resend dashboard: key is active; sending domain verified if you use
+      your own sender address.
+
+
+==============================================================================
+9. GITHUB AND THE DEPLOY FLOW
+==============================================================================
+  Your computer (folder Documents\bizledger)
+        |  git add . / git commit / git push
+        v
+  GitHub  phinney-dev/bizledger  (branch main)
+        |  automatic
+        v
+  Cloudflare Pages builds + publishes  ->  manager.loopcore.work
+
+Your local copy on the Windows computer: C:\Users\ADMIN\Documents\bizledger
+Remote: https://github.com/phinney-dev/bizledger.git
+
+Line endings: Windows turns line endings into CRLF. Git warnings like
+"LF will be replaced by CRLF" are harmless.
+
+AVOID dragging folders into the GitHub website. It often creates a nested
+folder or misses the folders public/ and functions/, and the live site then
+does not change (this happened once: only README, schema.sql and .gitignore
+reached GitHub). Use PowerShell.
+
+
+==============================================================================
+10. DAY-TO-DAY: CHANGE SOMETHING AND PUBLISH IT
+==============================================================================
+Always make sure the PowerShell prompt ends in \bizledger> before you run
+git commands. Running them in C:\WINDOWS\system32 does nothing useful and
+copies files into the wrong place.
+
+  cd $HOME\Documents\bizledger
+  git pull                      # get the latest first
+  # ... edit files here (VS Code: File > Open Folder) ...
+  git status                    # shows what you changed
+  git add .
+  git commit -m "what you changed"
+  git push
+  git log -1 --stat             # confirms the commit and its files
+
+If the push is rejected:   git pull --rebase    then   git push
+
+Putting a zip of updated files in:
+  Expand-Archive "$HOME\Downloads\NAME.zip" -DestinationPath "$env:TEMP\bl" -Force
+  Copy-Item "$env:TEMP\bl\bizledger-app\*" . -Recurse -Force
+  git status          (check only the expected files are listed)
+  git add .  /  git commit -m "..."  /  git push
+(Adjust the inner folder name to match the zip: this complete package uses
+the folder name "bizledger".)
+
+AFTER PUSHING
+  1. Cloudflare > Workers & Pages > bizledger > Deployments: wait for
+     Success (1-2 minutes).
+  2. Refresh the site with Ctrl+Shift+R (hard refresh) so the browser drops
+     its old copy.
+  3. Sign in once. Table upgrades run automatically at sign-in.
+
+DEPLOY BY HAND (only if automatic deploys are not working):
+  npx wrangler pages deploy public --project-name bizledger
+
+
+==============================================================================
+11. BACKUPS, RESTORE AND RECOVERY
+==============================================================================
+YOUR RECORDS ARE ONLY IN D1. Back them up regularly (monthly, and before big
+changes). From the project folder:
+
+  npx wrangler d1 export bizledger-db --remote --output=backup-2026-12-04.sql
+
+Keep the file somewhere safe (not on GitHub; .gitignore already ignores
+backup*.sql). Also use "Export CSV" in the app for spreadsheet copies.
+
+RESTORE into an EMPTY database:
+  npx wrangler d1 execute bizledger-db --remote --file=backup-2026-12-04.sql
+(If tables already exist, create a fresh database first or drop the tables;
+do not run a restore over live data without a fresh backup of it.)
+
+LOCKED OUT (forgot the password and the email is not working):
+  npx wrangler d1 execute bizledger-db --remote --command "DELETE FROM auth WHERE key='pw'"
+  This removes the in-app password, so the Cloudflare secret ADMIN_PASSWORD
+  works again as the password.
+
+PASSWORD SWITCHED OFF AND YOU WANT IT BACK ON (and cannot reach Settings):
+  npx wrangler d1 execute bizledger-db --remote --command "DELETE FROM auth WHERE key='nopw'"
+
+SIGN EVERYONE OUT EVERYWHERE:
+  change SESSION_SECRET and redeploy, or change the password in the app.
+
+A BAD DEPLOY (site broken after a push):
+  In Cloudflare > Deployments, find the last Success deployment and use
+  "Rollback to this deployment" (or push a fix). In git you can undo the last
+  commit with:   git revert HEAD    then   git push
+
+LOSING THE CLOUDFLARE ACCOUNT: the code is safe in GitHub, but the records
+are not. This is why the database backup matters.
+
+
+==============================================================================
+12. SETTING EVERYTHING UP FROM ZERO
+==============================================================================
+New computer (Windows):
+  1. Install Git for Windows and Node.js (LTS). Optional: VS Code.
+  2. In PowerShell:
+        git config --global user.name "phinney-dev"
+        git config --global user.email "eloopcore@gmail.com"
+        cd $HOME\Documents
+        git clone https://github.com/phinney-dev/bizledger.git
+        cd bizledger
+        npx wrangler login          # opens the browser to approve Cloudflare
+  3. You can now edit, push and run wrangler d1 commands as in sections 10
+     and 11.
+
+Brand new Cloudflare setup (new account or rebuild):
+  1. Put this folder in a new GitHub repository.
+  2. Create the database:   npx wrangler d1 create bizledger-db
+     Copy the database_id it prints into wrangler.toml.
+  3. Create the tables:
+        npx wrangler d1 execute bizledger-db --remote --file=schema.sql
+  4. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git
+     > pick the repo. Build command: none. Build output directory: public.
+  5. Pages project > Settings > Bindings: add D1 database, variable name
+     DB, select bizledger-db.
+  6. Add the secrets (section 6) and redeploy.
+  7. Custom domains: add manager.loopcore.work (or your domain).
+  8. Restore your records if you have a backup (section 11).
+  9. Sign in with ADMIN_PASSWORD, then change the password in Settings.
+
+
+==============================================================================
+13. TROUBLESHOOTING
+==============================================================================
+"I pushed but the site did not change"
+  - git log -1 --stat : does the commit list public/index.html?
+  - Open the repo on GitHub, open public/index.html, Ctrl+F for a word from
+    your change.
+  - Cloudflare > Deployments: is the newest deployment Success and for the
+    production branch (main)?
+  - Hard refresh: Ctrl+Shift+R (or open a private window).
+
+"git says: not a git repository"
+  You are in the wrong folder. cd $HOME\Documents\bizledger
+
+"Set ADMIN_PASSWORD and SESSION_SECRET in Cloudflare"
+  One of those secrets is missing. Add it and redeploy.
+
+"Wrong password"
+  Remember: once you have changed the password in the app, the in-app
+  password is used, not ADMIN_PASSWORD. Use "forgot password", or the
+  lock-out command in section 11.
+
+Reset email does not arrive
+  Check spam. Check RESEND_API_KEY, RESET_EMAIL and APP_URL are set and the
+  site was redeployed after setting them. Check Resend > Logs. If you use the
+  default sender onboarding@resend.dev, it normally only delivers to the
+  Resend account owner's own address; use a verified domain for RESET_FROM.
+  The message "Please wait a minute before asking again" means the limit of
+  1 per minute / 5 per hour was hit.
+
+"Could not update the database tables: ..."
+  The automatic upgrade failed. Open the D1 console and look at the table
+  that the message names, or run schema.sql again (section 4).
+
+"Could not save: ..." / "Could not delete: ..."
+  The database refused the change (for example a required name or date is
+  empty). The message after the colon says why.
+
+Search finds nothing
+  Search looks for ALL typed words in the same record. Try fewer words.
+
+An asset is missing from the group I expect
+  Type/Vendor spelling differs ("Router" vs "Routers"), or its Status tab is
+  selected. Pick the All tab and fix the spelling in Edit.
+
+You were signed out suddenly
+  That is the 2-minute inactivity sign-out (section 6), or the password was
+  changed on another device.
+
+Page looks old after a deploy
+  Hard refresh (Ctrl+Shift+R).
+
+
+==============================================================================
+14. HISTORY OF CHANGES
+==============================================================================
+  31 Oct 2026   First version: inventory, assets, expenses, accounts, login,
+                forgot-password email, settings.
+  28 Nov 2026   Commit 2a391d8  Fixed the lock screen leaving the app visible
+                              behind the login box; fixed account/expense
+                              delete handling.
+  28 Nov 2026   Commit 52d4309  Replaced browser pop-up boxes with in-page
+                              confirm boxes.
+  29 Nov 2026   Commit a01ca75  README, schema.sql and .gitignore updated
+                              (website upload).
+  29 Nov 2026   Commit a7b5525  Global search, assets grouped by type and
+                              vendor (with vendor, model, serial, status,
+                              location, warranty), Notes on every record,
+                              Notes tab, overview sections, CSV export,
+                              automatic table upgrades.
+  29 Nov 2026   Layout update   Full-width tables, aligned columns, pinned
+                              Edit/Delete, notes shown in full under rows,
+                              click a note to edit it.
+   4 Dec 2026   Stock update    Inventory grouped into In stock / Out of
+                              stock; Assets status tabs; Borrowed status;
+                              Overview lists for out-of-stock items and
+                              borrowed assets.
+   4 Dec 2026   Toolkit update  Inventory split into Working bag and Toolkit
+                              sections (new items.section column, added
+                              automatically); - and + quantity buttons on
+                              every inventory row; section shown in search
+                              results and on the Overview.
+  This complete package contains all of the above. If the layout and stock
+  updates have not been pushed yet, pushing this package publishes them.
+
+
+==============================================================================
+15. LIMITS AND IDEAS FOR LATER
+==============================================================================
+Current limits
+  - One user only. No roles, no separate staff logins.
+  - No history/audit log of who changed what or when.
+  - No file or photo attachments (e.g. receipts, serial-number photos).
+  - Dates are stored as text (YYYY-MM-DD) and "this month" uses UTC (Kenya is
+    3 hours ahead, so around midnight on the 1st it can be off by a few hours).
+  - Search matches typed text only (no spelling tolerance).
+  - Backups are manual.
+
+Ideas that fit naturally
+  - A Type for inventory items (Tools, Cables, Connectors) to group the bag.
+  - A "usage log" so you can see how fast each toolkit item is used up.
+  - A shopping list built automatically from everything out of stock.
+  - Photos or receipt uploads (Cloudflare R2).
+  - Automatic weekly database backup (a scheduled Worker).
+  - Customer and supplier lists; sales/invoices.
+  - A printable "bag checklist" before leaving for an installation.
+
+
+==============================================================================
+16. QUICK REFERENCE CARD
+==============================================================================
+  Live site .......... https://manager.loopcore.work
+  GitHub repo ........ https://github.com/phinney-dev/bizledger  (main)
+  Local folder ....... C:\Users\ADMIN\Documents\bizledger
+  Cloudflare ......... Workers & Pages > bizledger  |  D1 > bizledger-db
+  Database binding ... DB
+  Secrets ............ ADMIN_PASSWORD SESSION_SECRET RESEND_API_KEY
+                       RESET_EMAIL APP_URL (RESET_FROM optional)
+
+  Publish ............ git add . ; git commit -m "..." ; git push
+  Back up ............ npx wrangler d1 export bizledger-db --remote --output=backup.sql
+  Restore tables ..... npx wrangler d1 execute bizledger-db --remote --file=schema.sql
+  Locked out ......... npx wrangler d1 execute bizledger-db --remote --command "DELETE FROM auth WHERE key='pw'"
+  Hard refresh ....... Ctrl+Shift+R
+  Search shortcut .... /  or  Ctrl+K
+
+==============================================================================
+END OF GUIDE
+==============================================================================

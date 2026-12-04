@@ -1,5 +1,5 @@
 const T = {
-  items: { cols: ['name','sku','qty','unit','cost','price','reorder','notes'], order: 'name' },
+  items: { cols: ['name','section','sku','qty','unit','cost','price','reorder','notes'], order: 'name' },
   assets: { cols: ['name','category','vendor','model','serial','status','location','purchased','warranty','cost','notes'], order: 'purchased DESC, id DESC' },
   expenses: { cols: ['date','category','description','amount','account_id','notes'], order: 'date DESC, id DESC' },
   accounts: { cols: ['name','type','opening','notes'], order: 'name' },
@@ -9,7 +9,7 @@ const T = {
 
 // Columns the global search looks in (plain columns or SQL expressions).
 const S = {
-  items: ['name','sku','unit','notes'],
+  items: ['name','section','sku','unit','notes'],
   assets: ['name','category','vendor','model','serial','status','location','purchased','warranty','notes'],
   expenses: ['date','category','description','notes','CAST(amount AS TEXT)'],
   accounts: ['name','type','notes'],
@@ -19,7 +19,7 @@ const S = {
 
 // Older databases get the new columns and the notes table added automatically, once per server start.
 const ADD = {
-  items: { notes: 'TEXT' },
+  items: { notes: 'TEXT', section: "TEXT DEFAULT 'Working bag'" },
   assets: { vendor: 'TEXT', model: 'TEXT', serial: 'TEXT', status: "TEXT DEFAULT 'In use'", location: 'TEXT', warranty: 'TEXT' },
   expenses: { notes: 'TEXT' },
   accounts: { notes: 'TEXT' },
@@ -153,11 +153,11 @@ export async function onRequest({ request, env, params }) {
       db.prepare('SELECT COALESCE(SUM(cost),0) assets FROM assets'),
       db.prepare('SELECT COALESCE(SUM(amount),0) spent FROM expenses WHERE date>=?').bind(month),
       db.prepare(`SELECT a.id,a.name,a.type, a.opening + COALESCE((SELECT SUM(amount) FROM transactions WHERE account_id=a.id),0) - COALESCE((SELECT SUM(amount) FROM expenses WHERE account_id=a.id),0) AS balance FROM accounts a ORDER BY a.name`),
-      db.prepare("SELECT id,name,qty,unit,reorder FROM items WHERE reorder>0 AND qty<=reorder ORDER BY name LIMIT 10"),
+      db.prepare("SELECT id,name,section,qty,unit,reorder FROM items WHERE reorder>0 AND qty<=reorder ORDER BY name LIMIT 10"),
       db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) type, COUNT(*) n, COALESCE(SUM(cost),0) value, SUM(CASE WHEN status='Faulty' THEN 1 ELSE 0 END) faulty FROM assets GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY n DESC, type"),
       db.prepare("SELECT id,name,warranty FROM assets WHERE warranty IS NOT NULL AND warranty<>'' AND warranty<=date('now','+60 days') AND COALESCE(status,'')<>'Retired' ORDER BY warranty LIMIT 10"),
       db.prepare("SELECT MIN(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) category, SUM(amount) total FROM expenses WHERE date>=? GROUP BY LOWER(COALESCE(NULLIF(TRIM(category),''),'Uncategorised')) ORDER BY total DESC LIMIT 8").bind(month),
-      db.prepare('SELECT id,name,notes FROM items WHERE qty<=0 ORDER BY name LIMIT 15'),
+      db.prepare('SELECT id,name,section,notes FROM items WHERE qty<=0 ORDER BY section, name LIMIT 20'),
       db.prepare("SELECT id,name,category,notes FROM assets WHERE status='Borrowed' ORDER BY name LIMIT 15"),
     ]);
     return json({ ...a.results[0], ...b.results[0], ...c.results[0], accounts: d.results, lowItems: e.results, byType: f.results, warranty: g.results, spendCats: h.results, outItems: i.results, lent: j.results });

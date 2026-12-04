@@ -85,6 +85,10 @@ tr.nr td{padding-top:0;white-space:normal;overflow:visible;text-overflow:clip}
 .seg button.on{background:var(--teal);border-color:var(--teal);color:#fff}.seg button.on b{color:#fff}
 .seg button.z{opacity:.55}
 .hint{color:var(--mute);font-size:13px;margin:0 0 14px}
+.qs{display:inline-flex;align-items:center;gap:8px}
+.qb{width:26px;height:26px;border:1px solid var(--rule);border-radius:50%;background:var(--panel);cursor:pointer;line-height:1;padding:0;font-size:15px}
+.qb:hover{border-color:var(--teal);color:var(--teal)}
+.sech{display:flex;align-items:baseline;gap:12px;margin:22px 0 8px;font-size:18px}
 .fbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 14px}
 .fbar label{display:flex;align-items:center;gap:6px;margin:0}
 .fbar select{width:auto;padding:5px 8px}
@@ -150,8 +154,10 @@ const syncBtn=()=>`<span class="stamp">${lastSync?'Synced '+lastSync:''}</span><
 
 // f: [key,label,type,default,options]
 const STATUS=['In use','In stock','Borrowed','Faulty','Retired'];
+const SECTIONS=['Working bag','Toolkit'];
+const UNITS=['pcs','bottles','rolls','packs','boxes','tubes','cans','sets','pairs','litres','ml','metres'];
 const R={
- items:{label:'Inventory',one:'item',f:[['name','Item','text'],['sku','SKU','text'],['qty','In stock','number',0],['unit','Unit','text','pcs'],['cost','Cost each','money',0],['price','Selling price','money',0],['reorder','Reorder at','number',0],['notes','Notes','note']]},
+ items:{label:'Inventory',one:'item',f:[['name','Item','text'],['section','Section','select','Working bag',SECTIONS],['sku','SKU','text'],['qty','In stock','number',0],['unit','Unit (pcs, bottles, rolls, ml...)','text','pcs'],['cost','Cost each','money',0],['price','Selling price','money',0],['reorder','Reorder at','number',0],['notes','Notes','note']]},
  assets:{label:'Assets',one:'asset',f:[['name','Asset','text'],['category','Type (e.g. Routers, Switches)','text'],['vendor','Vendor / brand','text'],['model','Model','text'],['serial','Serial number','text'],['status','Status','select','In use',STATUS],['location','Location / assigned to','text'],['purchased','Date bought','date',today()],['warranty','Warranty ends','date'],['cost','Cost','money',0],['notes','Notes','note']]},
  expenses:{label:'Expenses',one:'expense',f:[['date','Date','date',today()],['category','Category','text'],['description','Description','text'],['amount','Amount','money',0],['account_id','Paid from','account'],['notes','Notes','note']]},
  accounts:{label:'Accounts',one:'account',f:[['name','Account name','text'],['type','Type','text','Cash'],['opening','Opening balance','money',0],['notes','Notes','note']]},
@@ -291,8 +297,8 @@ async function overview(){
   <h3>Account balances</h3>${accTable(s.accounts)}
   ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${num(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
   ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${num(c.total)}</td></tr>`).join('')):'')}
-  ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
-  ${sec('Out of stock (the note says who has it)',s.outItems.length?tw('<th>Item</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td style="white-space:normal">${esc(i.notes)}</td></tr>`).join('')):'')}
+  ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button> <span class="stamp">${esc(i.section||'Working bag')}</span></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
+  ${sec('Out of stock (check the note: it may say who has it)',s.outItems.length?tw('<th>Item</th><th>Where</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td>${esc(i.section||'Working bag')}</td><td style="white-space:normal">${esc(i.notes)}</td></tr>`).join('')):'')}
   ${sec('Borrowed assets',s.lent.length?tw('<th>Asset</th><th>Type</th><th>Note</th>',s.lent.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td>${esc(a.category)}</td><td style="white-space:normal">${esc(a.notes)}</td></tr>`).join('')):'')}
   ${sec('Warranty ending within 60 days',s.warranty.length?tw('<th>Asset</th><th>Warranty ends</th>',s.warranty.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td class="${a.warranty<t0?'neg':'low'}">${esc(a.warranty)}${a.warranty<t0?' (expired)':''}</td></tr>`).join('')):'')}
   ${sec('Pinned notes',pinned.length?`<div class="cards">${pinned.map(n=>noteCard(n,false)).join('')}</div>`:'')}`;
@@ -304,6 +310,7 @@ function accTable(rows){
 const addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
 function cell(k,r,[key,,t]){
   let v=r[key],cls='',attr='';
+  if(k==='items'&&key==='qty'){return `<td class="n ${r.reorder>0&&r.qty<=r.reorder?'low':''}"><span class="qs"><button class="qb" data-q="${r.id}:-1" title="Use one" aria-label="Use one">−</button><b>${num(r.qty)}</b><button class="qb" data-q="${r.id}:1" title="Add one" aria-label="Add one">+</button></span></td>`}
   if(t==='money'||t==='number'){v=num(v);cls='n'}
   else if(t==='account')v=esc(accName(v));
   else if(t==='note'){attr=` title="${esc(v)}"`;cls='note';v=esc(v)}
@@ -316,7 +323,7 @@ function cell(k,r,[key,,t]){
   if(k==='assets'&&key==='warranty'&&r.warranty&&r.status!=='Retired'){if(r.warranty<today()){cls+=' neg';v+=' (expired)'}else if(r.warranty<=addDays(60))cls+=' low'}
   return `<td class="${cls}"${attr}>${v}</td>`;
 }
-const COLW={items:{name:26,sku:12,qty:11,unit:8,cost:12,price:12,reorder:11},assets:{name:16,category:10,vendor:11,model:12,serial:11,status:7,location:14,purchased:11,warranty:11,cost:8}};
+const COLW={items:{name:24,sku:11,qty:17,unit:9,cost:12,price:12,reorder:11},assets:{name:16,category:10,vendor:11,model:12,serial:11,status:7,location:14,purchased:11,warranty:11,cost:8}};
 function table(k,rows,o={}){
   const c=R[k],extra=o.extra,nf=c.f.find(f=>f[2]==='note'),cols=c.f.filter(f=>f[2]!=='note'&&!(o.skip||[]).includes(f[0]));
   if(!rows.length)return `<div class="tw"><div class="empty">No ${c.label.toLowerCase()} yet. Use the Add button to record your first ${c.one}.</div></div>`;
@@ -392,18 +399,33 @@ $('#main').onchange=e=>{
   if(e.target.dataset.ag){aState.group=e.target.value;renderAssets()}
 };
 
-// ----- Inventory: your working bag, grouped automatically into in stock / out of stock -----
-let iState={tab:''};
+// ----- Inventory: Working bag + Toolkit, each grouped automatically into in stock / out of stock -----
+let iState={tab:'',sec:''};
+const secOf=r=>r.section||'Working bag';
 async function itemsView(){cache.items=newest(await api('items'),'items');renderItems()}
+async function adjustQty(id,d){
+  const r=(cache.items||[]).find(x=>x.id==id);if(!r)return;
+  const q=Math.max(0,Math.round((Number(r.qty||0)+d)*100)/100);if(q===Number(r.qty))return;
+  try{await api('items/'+id,'PUT',{qty:q});r.qty=q;renderItems()}catch(e){if(e.message!=='auth')alert(e.message)}
+}
 function renderItems(){
-  const all=cache.items||[],inn=all.filter(r=>Number(r.qty)>0),out=all.filter(r=>!(Number(r.qty)>0));
-  const seg=`<div class="seg">${[['','All',all.length],['in','In stock',inn.length],['out','Out of stock',out.length]].map(([v,l,n])=>`<button data-tab="items:${v}" class="${iState.tab===v?'on':''}${n?'':' z'}">${l}<b>${n}</b></button>`).join('')}</div>`;
-  const grp=(id,label,rows,showVal)=>`<details class="grp" data-g="items:${id}" ${aCollapsed.has('items:'+id)?'':'open'}><summary><b>${label}</b><span class="stamp">${rows.length} item${rows.length===1?'':'s'}${showVal?' · '+kes(rows.reduce((t,r)=>t+Number(r.qty)*Number(r.cost),0))+' at cost':''}</span></summary>${table('items',rows)}</details>`;
-  const parts=[['in','In stock',inn,true],['out','Out of stock',out,false]].filter(([id,,rows])=>(!iState.tab||iState.tab===id)&&rows.length);
-  const body=!all.length?table('items',[]):parts.length?parts.map(([id,l,rows,v])=>grp(id,l,rows,v)).join(''):'<div class="tw"><div class="empty">Nothing here.</div></div>';
+  const all=cache.items||[],bySec=iState.sec?all.filter(r=>secOf(r)===iState.sec):all;
+  const inn=bySec.filter(r=>Number(r.qty)>0),out=bySec.filter(r=>!(Number(r.qty)>0));
+  const sg=(attr,cur,list,lab)=>`<div class="seg"><span class="stamp" style="align-self:center;min-width:58px">${lab}</span>${list.map(([v,l,n])=>`<button data-tab="${attr}:${v}" class="${cur===v?'on':''}${n?'':' z'}">${l}<b>${n}</b></button>`).join('')}</div>`;
+  const segSec=sg('isec',iState.sec,[['','All',all.length],...SECTIONS.map(x=>[x,x,all.filter(r=>secOf(r)===x).length])],'Section');
+  const segStock=sg('items',iState.tab,[['','All',bySec.length],['in','In stock',inn.length],['out','Out of stock',out.length]],'Stock');
+  const grp=(key,label,rows,showVal)=>`<details class="grp" data-g="items:${key}" ${aCollapsed.has('items:'+key)?'':'open'}><summary><b>${label}</b><span class="stamp">${rows.length} item${rows.length===1?'':'s'}${showVal?' · '+kes(rows.reduce((t,r)=>t+Number(r.qty)*Number(r.cost),0))+' at cost':''}</span></summary>${table('items',rows,{skip:['section']})}</details>`;
+  const secs=SECTIONS.filter(x=>!iState.sec||iState.sec===x);
+  const body=!all.length?table('items',[]):secs.map(sec=>{
+    const rows=all.filter(r=>secOf(r)===sec),si=rows.filter(r=>Number(r.qty)>0),so=rows.filter(r=>!(Number(r.qty)>0));
+    const parts=[['in','In stock',si,true],['out','Out of stock',so,false]].filter(([id,,rr])=>(!iState.tab||iState.tab===id)&&rr.length);
+    const head=iState.sec?'':`<h3 class="sech">${sec}<span class="stamp">${rows.length} item${rows.length===1?'':'s'}${so.length?' · <span class="neg">'+so.length+' out</span>':''}</span></h3>`;
+    const empty=sec==='Toolkit'?'Your Toolkit is empty. Add the things you use up on installations, for example cleaning liquid, glue, tape, cable ties and connectors. Use the - and + buttons each day; at 0 an item moves to Out of stock.':'Nothing here yet.';
+    return head+(parts.length?parts.map(([id,l,rr,v])=>grp(sec==='Toolkit'?'tk:'+id:id,l,rr,v)).join(''):`<div class="tw"><div class="empty">${rows.length?'Nothing in this tab.':empty}</div></div>`);
+  }).join('');
   $('#main').innerHTML=`<div class="bar"><h2>Inventory</h2><div class="tools">${syncBtn()}${expBtn('items')}<button class="btn" data-a="items">Add item</button></div></div>
-  ${seg}
-  <p class="hint">Grouped automatically: in stock means a quantity above 0. When you lend something out, set its quantity to 0 and write who has it in Notes. It moves to Out of stock and the note stays visible.</p>
+  ${segSec}${segStock}
+  <p class="hint"><b>Working bag</b> = tools and equipment you carry. <b>Toolkit</b> = liquids and materials you use up daily. Grouping is automatic: quantity above 0 is In stock, 0 is Out of stock. Use the - and + buttons to take one out or add one back; for a lent tool, put who has it in Notes.</p>
   ${body}`;
 }
 
@@ -421,7 +443,7 @@ async function notesView(){
 const SECT={items:['Inventory','items'],assets:['Assets','assets'],expenses:['Expenses','expenses'],accounts:['Accounts','accounts'],transactions:['Money in and out','accounts'],notes:['Notes','notes']};
 const J=a=>a.filter(Boolean).join(' · ');
 const SUM={
-  items:r=>[r.name,J([r.sku&&'SKU '+r.sku,num(r.qty)+' '+(r.unit||'pcs')+' in stock','sells '+kes(r.price)])],
+  items:r=>[r.name,J([r.section,r.sku&&'SKU '+r.sku,num(r.qty)+' '+(r.unit||'pcs')+' in stock','sells '+kes(r.price)])],
   assets:r=>[r.name,J([r.category,r.vendor,r.model,r.serial&&'S/N '+r.serial,r.status,r.location])],
   expenses:r=>[r.description||r.category||'Expense',J([r.date,r.category,kes(r.amount)])],
   accounts:r=>[r.name,J([r.type])],
@@ -469,7 +491,7 @@ function flash(kind,id){
 async function openHit(kind,id){
   closeG();$('#gs').blur();
   if(kind==='assets')aState.status='';
-  if(kind==='items')iState.tab='';
+  if(kind==='items'){iState.tab='';iState.sec=''}
   await go(SECT[kind][1]);flash(kind,id);
 }
 
@@ -491,7 +513,8 @@ $('#main').onclick=e=>{
   if(b.dataset.x){exportCsv(b.dataset.x);return}
   if(b.dataset.open){const[k,id]=b.dataset.open.split(':');openHit(k,id);return}
   if(b.dataset.all){document.querySelectorAll('#main details.grp').forEach(d=>d.open=b.dataset.all==='expand');return}
-  if(b.dataset.tab!==undefined){const i=b.dataset.tab.indexOf(':'),k=b.dataset.tab.slice(0,i),v=b.dataset.tab.slice(i+1);if(k==='assets'){aState.status=v;renderAssets()}else{iState.tab=v;renderItems()}return}
+  if(b.dataset.tab!==undefined){const i=b.dataset.tab.indexOf(':'),k=b.dataset.tab.slice(0,i),v=b.dataset.tab.slice(i+1);if(k==='assets'){aState.status=v;renderAssets()}else if(k==='isec'){iState.sec=v;renderItems()}else{iState.tab=v;renderItems()}return}
+  if(b.dataset.q){const[id,d]=b.dataset.q.split(':');adjustQty(id,Number(d));return}
   if(b.dataset.a)form(b.dataset.a);
   if(b.dataset.e){const[k,id,f]=b.dataset.e.split(':');form(k,cache[k].find(r=>r.id==id),f)}
   if(b.dataset.d){const[k,id]=b.dataset.d.split(':');removeRow(k,id)}
@@ -514,7 +537,8 @@ async function removeRow(k,id){
 async function form(k,row,focus){
   if(!accounts.length&&R[k].f.some(f=>f[2]==='account'))accounts=(await api('summary')).accounts;
   const c=R[k];
-  const dl=k==='assets'?['category','vendor'].map(key=>`<datalist id="dl-${key}">${[...new Set((cache.assets||[]).map(r=>String(r[key]||'').trim()).filter(Boolean))].sort(cmp).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join(''):'';
+  const unitDl=k==='items'?`<datalist id="dl-unit">${[...new Set([...UNITS,...(cache.items||[]).map(r=>String(r.unit||'').trim()).filter(Boolean)])].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`:'';
+  const dl=unitDl+(k==='assets'?['category','vendor'].map(key=>`<datalist id="dl-${key}">${[...new Set((cache.assets||[]).map(r=>String(r[key]||'').trim()).filter(Boolean))].sort(cmp).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join(''):'');
   $('#frm').innerHTML=`<h3>${row?'Edit':'Add'} ${c.one}</h3><div class="fg">`+c.f.map(([key,l,t,d,o])=>{
     const v=row?row[key]:d,wide=(t==='note'||key==='name'||key==='title'||key==='description')?' wide':'';
     let inp;
@@ -522,7 +546,7 @@ async function form(k,row,focus){
     else if(t==='select')inp=`<select name="${key}">${o.map(x=>`<option ${x===(v||d)?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
     else if(t==='note')inp=`<textarea name="${key}" rows="3">${esc(v)}</textarea>`;
     else if(t==='check')return `<div class="fld ck wide"><label><input name="${key}" type="checkbox" ${v?'checked':''}> ${l}</label></div>`;
-    else{const it=t==='money'||t==='number'?'number" step="any':t;inp=`<input name="${key}" type="${it}" value="${esc(v)}" ${key==='name'||key==='title'||key==='date'?'required':''} ${k==='assets'&&(key==='category'||key==='vendor')?`list="dl-${key}"`:''}>`}
+    else{const it=t==='money'||t==='number'?'number" step="any':t;inp=`<input name="${key}" type="${it}" value="${esc(v)}" ${key==='name'||key==='title'||key==='date'?'required':''} ${k==='assets'&&(key==='category'||key==='vendor')?`list="dl-${key}"`:k==='items'&&key==='unit'?'list="dl-unit"':''}>`}
     return `<div class="fld${wide}"><label>${l}</label>${inp}</div>`}).join('')+`</div>${dl}`+
     `<div class="err" id="ferr"></div><div class="row"><button type="button" class="btn ghost" id="fc">Cancel</button><button class="btn" id="fs" type="submit">Save</button></div>`;
   $('#dlg').showModal();

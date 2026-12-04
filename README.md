@@ -10,10 +10,13 @@ Inventory, assets, expenses and accounts for one owner. Hosted on Cloudflare Pag
 
 ## What it does
 - Global search bar (top of every page, press `/` or Ctrl+K): searches inventory, assets (name, type, vendor, model, serial, location, notes), expenses, accounts, money in/out and Notes. Several words must all match, e.g. `mikrotik switch`.
-- Assets are grouped by Type, then Vendor (or group by Vendor / Status / Location). Each asset has vendor, model, serial, status, location, warranty date.
-- Every record has a Notes box, and there is a Notes tab for general notes (pin the important ones to the Overview).
-- Overview shows assets by type, spending by category, low stock, warranties ending soon. Every list can be exported to CSV.
+- Inventory has two sections: Working bag (tools and equipment you carry) and Toolkit (liquids and materials used up daily). Each groups itself into In stock (quantity above 0) and Out of stock, with - and + buttons to use or restock one. Lend a tool out by writing who has it in Notes.
+- Assets have status tabs (All, In use, In stock, Borrowed, Faulty, Retired) and are grouped by Type, then Vendor (or by Vendor / Status / Location). Each asset has vendor, model, serial, status, location, warranty date.
+- Every record has a Notes box, shown in full under its row, plus a Notes tab for general notes (pin the important ones to the Overview).
+- Overview shows account balances, assets by type, spending by category, low stock, out-of-stock items, borrowed assets, warranties ending soon, pinned notes. Every list can be exported to CSV.
 - Signs out after 2 minutes of inactivity (only while the password is on) and clears the screen.
+
+Full explanation of everything (database, logins, emails, Cloudflare, backups, troubleshooting): see `PROJECT-GUIDE.txt`.
 
 ## Edit and deploy
 1. Open this folder in VS Code (File > Open Folder), edit, save.
