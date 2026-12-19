@@ -113,6 +113,11 @@ tr.vh td{background:var(--paper);font-weight:600;font-size:13px;color:var(--mute
 .lnkb{background:none;border:0;padding:0;color:var(--teal);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 @keyframes hit{0%,65%{background:rgba(184,101,27,.28)}100%{background:transparent}}
 .hit,.hit>td{animation:hit 2.8s}
+nav button svg{vertical-align:-3px;margin-right:6px}
+nav button.pvon{color:var(--amber);font-weight:600}
+.sec{filter:blur(6px)}
+@supports (-webkit-text-security:disc){.sec{filter:none;-webkit-text-security:disc}}
+.pm-amt .mneg{color:inherit}
 @media (max-width:720px){.topbar{padding:12px 18px 0}}
 </style>
 </head>
@@ -144,8 +149,16 @@ tr.vh td{background:var(--paper);font-weight:600;font-size:13px;color:var(--mute
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
 <script>
 const $=s=>document.querySelector(s);
-const kes=n=>'KES '+Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
+// Privacy mode: hides sensitive details for videos / screen sharing. Saved on this device only.
+const PV_KEY='bizledger_privacy';
+const P=(()=>{let s={};try{s=JSON.parse(localStorage.getItem(PV_KEY)||'{}')}catch(e){}return{on:!!s.on,amt:s.amt!==false,acc:s.acc!==false,txt:!!s.txt}})();
+const savePv=()=>{try{localStorage.setItem(PV_KEY,JSON.stringify(P))}catch(e){}};
+const MA=()=>P.on&&P.amt,MC=()=>P.on&&P.acc,MT=()=>P.on&&P.txt;
+const DOTS='••••';
+const kes=n=>MA()?'KES '+DOTS:'KES '+Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
 const num=n=>Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
+const mn=n=>MA()?DOTS:num(n);
+const mt=v=>MT()?(String(v??'').trim()?'••••••':''):v;
 const today=()=>new Date().toISOString().slice(0,10);
 let accounts=[],cur='overview',lastSync='';
 const DK={assets:'purchased',expenses:'date',transactions:'date'};
@@ -230,7 +243,14 @@ function ask(msg,ok,cancel=true){return new Promise(res=>{
 })}
 async function openSettings(){
   let prot=true;try{prot=(await api('security')).protected}catch(e){}
-  sdlg.innerHTML=`<h3>Change password</h3>
+  sdlg.innerHTML=`<h3>Privacy mode</h3>
+  <p style="color:var(--mute);margin:0 0 6px">Hides sensitive details so you can record a video or share your screen. Switch it on or off any time with the eye button in the menu, or press Alt+M.</p>
+  <div class="fld ck"><label><input type="checkbox" id="pv-on"> <b>Privacy mode on</b></label></div>
+  <div class="fld ck"><label><input type="checkbox" id="pv-amt"> Hide money amounts and balances</label></div>
+  <div class="fld ck"><label><input type="checkbox" id="pv-acc"> Hide account names, types and notes (shown as Account 1, Account 2…)</label></div>
+  <div class="fld ck"><label><input type="checkbox" id="pv-txt"> Hide descriptions, notes and note titles</label></div>
+  <hr style="border:0;border-top:1px solid var(--rule);margin:18px 0">
+  <h3>Change password</h3>
   <label for="cp">Current password</label><input id="cp" type="password" autocomplete="current-password">
   <label for="cn">New password (at least 10 characters)</label><input id="cn" type="password" autocomplete="new-password">
   <label for="cn2">Repeat new password</label><input id="cn2" type="password" autocomplete="new-password">
@@ -242,6 +262,7 @@ async function openSettings(){
   <div class="err" id="serr"></div><div class="ok" id="sok"></div>
   <div class="row"><button class="btn ghost" id="sx">Close</button></div>`;
   ['#cp','#cn','#cn2'].forEach(x=>eyeify($(x)));
+  Object.entries({on:'#pv-on',amt:'#pv-amt',acc:'#pv-acc',txt:'#pv-txt'}).forEach(([k,sel])=>{const el=$(sel);el.checked=P[k];el.onchange=()=>{P[k]=el.checked;savePv();pvLabel();rerender()}});
   const msg=(e,o)=>{$('#serr').textContent=e||'';$('#sok').textContent=o||''};
   $('#sx').onclick=()=>sdlg.close();
   $('#spw').onclick=async()=>{const n=$('#cn').value.trim();
@@ -256,13 +277,19 @@ async function openSettings(){
     }else{try{await api('security','POST',{enable:true});$('#out').hidden=false;sdlg.close()}catch(x){msg(x.message)}}};
   sdlg.showModal();
 }
+const EYEOFF='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+function pvLabel(){const b=$('#pv');if(b){b.innerHTML=(P.on?EYEOFF:EYE)+(P.on?'Privacy: ON':'Hide sensitive');b.classList.toggle('pvon',P.on);b.title='Hide balances, account names and other sensitive details (Alt+M)'}document.body.classList.toggle('pm-amt',MA())}
+async function rerender(){const y=window.scrollY;closeG();await go(cur);window.scrollTo(0,y)}
+function togglePrivacy(){P.on=!P.on;savePv();pvLabel();rerender()}
+document.addEventListener('keydown',e=>{if(e.altKey&&e.code==='KeyM'&&!$('#app').hidden&&!$('#dlg').open&&!sdlg.open&&!adlg.open){e.preventDefault();togglePrivacy()}});
 function boot(){
   $('#app').hidden=false;
   const tabs=[['overview','Overview'],['items','Inventory'],['assets','Assets'],['expenses','Expenses'],['accounts','Accounts'],['notes','Notes']];
-  $('#nav').innerHTML='<h1>BizLedger</h1>'+tabs.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('')+'<button id="set">Settings</button><button class="out" id="out">Sign out</button>';
+  $('#nav').innerHTML='<h1>BizLedger</h1>'+tabs.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('')+'<button id="pv"></button><button id="set">Settings</button><button class="out" id="out">Sign out</button>';
   $('#nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};
   $('#out').onclick=async()=>{await api('logout','POST');showLogin()};
   $('#set').onclick=openSettings;
+  $('#pv').onclick=togglePrivacy;pvLabel();
   api('security').then(x=>{if(!x.protected)$('#out').hidden=true;else startIdle()}).catch(()=>{});
   go(cur);
 }
@@ -280,7 +307,8 @@ async function go(k){
   }catch(e){if(e.message!=='auth')$('#main').innerHTML=`<p class="err">${e.message}</p>`}
 }
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const accName=id=>(accounts.find(a=>a.id==id)||{}).name||'';
+const accLabel=a=>{if(!MC())return a.name;const i=[...accounts].sort((x,y)=>x.id-y.id).findIndex(x=>x.id==a.id);return 'Account '+(i<0?a.id:i+1)};
+const accName=(id,real)=>{const a=accounts.find(x=>x.id==id);return a?(real?a.name:accLabel(a)):''};
 
 async function overview(){
   const [s,notes]=await Promise.all([api('summary'),api('notes')]);accounts=s.accounts;
@@ -295,30 +323,34 @@ async function overview(){
    <div><b class="${s.low?'low':''}">${s.low}</b><span>Items at or below reorder level</span></div>
   </div>
   <h3>Account balances</h3>${accTable(s.accounts)}
-  ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${num(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
-  ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${num(c.total)}</td></tr>`).join('')):'')}
+  ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${mn(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
+  ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${mn(c.total)}</td></tr>`).join('')):'')}
   ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button> <span class="stamp">${esc(i.section||'Working bag')}</span></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
-  ${sec('Out of stock (check the note: it may say who has it)',s.outItems.length?tw('<th>Item</th><th>Where</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td>${esc(i.section||'Working bag')}</td><td style="white-space:normal">${esc(i.notes)}</td></tr>`).join('')):'')}
-  ${sec('Borrowed assets',s.lent.length?tw('<th>Asset</th><th>Type</th><th>Note</th>',s.lent.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td>${esc(a.category)}</td><td style="white-space:normal">${esc(a.notes)}</td></tr>`).join('')):'')}
+  ${sec('Out of stock (check the note: it may say who has it)',s.outItems.length?tw('<th>Item</th><th>Where</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td>${esc(i.section||'Working bag')}</td><td style="white-space:normal">${esc(mt(i.notes))}</td></tr>`).join('')):'')}
+  ${sec('Borrowed assets',s.lent.length?tw('<th>Asset</th><th>Type</th><th>Note</th>',s.lent.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td>${esc(a.category)}</td><td style="white-space:normal">${esc(mt(a.notes))}</td></tr>`).join('')):'')}
   ${sec('Warranty ending within 60 days',s.warranty.length?tw('<th>Asset</th><th>Warranty ends</th>',s.warranty.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td class="${a.warranty<t0?'neg':'low'}">${esc(a.warranty)}${a.warranty<t0?' (expired)':''}</td></tr>`).join('')):'')}
   ${sec('Pinned notes',pinned.length?`<div class="cards">${pinned.map(n=>noteCard(n,false)).join('')}</div>`:'')}`;
 }
 function accTable(rows){
   if(!rows.length)return '<div class="tw"><div class="empty">No accounts yet. Add one under Accounts, such as Cash, M-Pesa or Bank.</div></div>';
-  return `<div class="tw"><table><thead><tr><th>Account</th><th>Type</th><th class="n">Balance</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td class="n ${a.balance<0?'neg':''}">${kes(a.balance)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th>Account</th><th>Type</th><th class="n">Balance</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(accLabel(a))}</td><td>${esc(MC()?DOTS:a.type)}</td><td class="n ${a.balance<0?'neg mneg':''}">${kes(a.balance)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
 function cell(k,r,[key,,t]){
   let v=r[key],cls='',attr='';
   if(k==='items'&&key==='qty'){return `<td class="n ${r.reorder>0&&r.qty<=r.reorder?'low':''}"><span class="qs"><button class="qb" data-q="${r.id}:-1" title="Use one" aria-label="Use one">−</button><b>${num(r.qty)}</b><button class="qb" data-q="${r.id}:1" title="Add one" aria-label="Add one">+</button></span></td>`}
-  if(t==='money'||t==='number'){v=num(v);cls='n'}
+  if(t==='money'||t==='number'){v=t==='money'?mn(v):num(v);cls='n'}
   else if(t==='account')v=esc(accName(v));
   else if(t==='note'){attr=` title="${esc(v)}"`;cls='note';v=esc(v)}
   else if(t==='check')v=v?'★':'';
   else v=esc(v);
-  if(!attr&&r[key]&&t!=='money'&&t!=='number'&&t!=='check')attr=` title="${t==='account'?esc(accName(r[key])):esc(r[key])}"`;
+  let hide=false;
+  if(k==='accounts'&&MC()&&(key==='name'||key==='type')){v=key==='name'?esc(accLabel(r)):DOTS;hide=true}
+  else if(MT()&&key==='description'){v=esc(mt(r[key]));hide=true}
+  if(hide)attr='';
+  if(!attr&&!hide&&r[key]&&t!=='money'&&t!=='number'&&t!=='check')attr=` title="${t==='account'?esc(accName(r[key])):esc(r[key])}"`;
   if(k==='items'&&key==='qty'&&r.reorder>0&&r.qty<=r.reorder)cls+=' low';
-  if(k==='transactions'&&key==='amount'&&r.amount<0)cls+=' neg';
+  if(k==='transactions'&&key==='amount'&&r.amount<0)cls+=' neg mneg';
   if(k==='assets'&&key==='status'){if(r.status==='Faulty')cls+=' neg';else if(r.status==='Retired')cls+=' stamp'}
   if(k==='assets'&&key==='warranty'&&r.warranty&&r.status!=='Retired'){if(r.warranty<today()){cls+=' neg';v+=' (expired)'}else if(r.warranty<=addDays(60))cls+=' low'}
   return `<td class="${cls}"${attr}>${v}</td>`;
@@ -337,9 +369,9 @@ function table(k,rows,o={}){
     let h='';
     if(o.sub&&vk(r)!==last){last=vk(r);h=`<tr class="vh"><td colspan="${nc}">${esc(String(r.vendor||'').trim()||'No vendor')} <span class="stamp">· ${rows.filter(x=>vk(x)===last).length}</span></td></tr>`}
     const nt=nf?String(r[nf[0]]||'').trim():'';
-    return h+`<tr data-row="${k}:${r.id}"${nt?' class="hn"':''}>${cols.map(f=>cell(k,r,f)).join('')}${extra?`<td class="n ${extra(r)<0?'neg':''}">${num(extra(r))}</td>`:''}
+    return h+`<tr data-row="${k}:${r.id}"${nt?' class="hn"':''}>${cols.map(f=>cell(k,r,f)).join('')}${extra?`<td class="n ${extra(r)<0?'neg mneg':''}">${mn(extra(r))}</td>`:''}
     <td class="act"><button class="btn ghost sm" data-e="${k}:${r.id}">Edit</button> <button class="btn ghost sm del" data-d="${k}:${r.id}">Delete</button></td></tr>`
-    +(nt?`<tr class="nr"><td colspan="${nc}"><button class="nb" data-e="${k}:${r.id}:${nf[0]}" title="Click to edit this note"><b>Note:</b> ${esc(nt)}</button></td></tr>`:'');
+    +(nt?`<tr class="nr"><td colspan="${nc}"><button class="nb" data-e="${k}:${r.id}:${nf[0]}" title="Click to edit this note"><b>Note:</b> ${esc((k==='accounts'&&MC())?'••••••':mt(nt))}</button></td></tr>`:'');
   }).join('');
   return `<div class="tw"><table${cls}${st}>${cg}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -431,7 +463,7 @@ function renderItems(){
 
 // ----- Notes -----
 function noteCard(r,actions=true){
-  return `<article class="card${r.pinned?' pin':''}" data-row="notes:${r.id}"><div class="ch"><b>${esc(r.title)}</b><span class="stamp">${r.pinned?'★ ':''}${esc(r.created)}</span></div><div class="cb">${esc(r.body)}</div>${actions?`<div class="ca"><button class="btn ghost sm" data-e="notes:${r.id}">Edit</button><button class="btn ghost sm del" data-d="notes:${r.id}">Delete</button></div>`:''}</article>`;
+  return `<article class="card${r.pinned?' pin':''}" data-row="notes:${r.id}"><div class="ch"><b>${esc(mt(r.title))}</b><span class="stamp">${r.pinned?'★ ':''}${esc(r.created)}</span></div><div class="cb">${esc(mt(r.body))}</div>${actions?`<div class="ca"><button class="btn ghost sm" data-e="notes:${r.id}">Edit</button><button class="btn ghost sm del" data-d="notes:${r.id}">Delete</button></div>`:''}</article>`;
 }
 async function notesView(){
   const rows=cache.notes=(await api('notes')).sort((a,b)=>(b.pinned-a.pinned)||b.id-a.id);
@@ -445,10 +477,10 @@ const J=a=>a.filter(Boolean).join(' · ');
 const SUM={
   items:r=>[r.name,J([r.section,r.sku&&'SKU '+r.sku,num(r.qty)+' '+(r.unit||'pcs')+' in stock','sells '+kes(r.price)])],
   assets:r=>[r.name,J([r.category,r.vendor,r.model,r.serial&&'S/N '+r.serial,r.status,r.location])],
-  expenses:r=>[r.description||r.category||'Expense',J([r.date,r.category,kes(r.amount)])],
-  accounts:r=>[r.name,J([r.type])],
-  transactions:r=>[r.description||'Entry',J([r.date,kes(r.amount)])],
-  notes:r=>[r.title,String(r.body||'').slice(0,90)]
+  expenses:r=>[mt(r.description)||r.category||'Expense',J([r.date,r.category,kes(r.amount)])],
+  accounts:r=>[accLabel(r),J([MC()?DOTS:r.type])],
+  transactions:r=>[mt(r.description)||'Entry',J([r.date,kes(r.amount)])],
+  notes:r=>[mt(r.title),mt(String(r.body||'').slice(0,90))]
 };
 const rxEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const hl=(t,terms)=>{const h=esc(t);if(!terms.length)return h;return h.replace(new RegExp('('+terms.map(w=>rxEsc(esc(w))).join('|')+')','gi'),'<mark>$1</mark>')};
@@ -460,7 +492,7 @@ function renderG(q,terms,res){
   if(!keys.length){$('#gres').innerHTML=`<div class="gn">Nothing found for “${esc(q)}”.</div>`;$('#gres').hidden=false;gSel=-1;return}
   $('#gres').innerHTML=keys.map(k=>`<div class="gh">${SECT[k][0]}</div>`+res[k].map(r=>{
     const [t,sub]=SUM[k](r);let extra='';
-    if(k!=='notes'&&r.notes&&terms.some(w=>String(r.notes).toLowerCase().includes(w.toLowerCase())))extra='Note: '+snip(r.notes,terms);
+    if(k!=='notes'&&!MT()&&!(k==='accounts'&&MC())&&r.notes&&terms.some(w=>String(r.notes).toLowerCase().includes(w.toLowerCase())))extra='Note: '+snip(r.notes,terms);
     return `<button class="gi" data-g="${k}:${r.id}"><span>${hl(t,terms)}</span><small>${hl(J([sub,extra]),terms)}</small></button>`}).join('')).join('');
   $('#gres').hidden=false;gSel=-1;
 }
@@ -501,7 +533,7 @@ async function exportCsv(k){
     if(!accounts.length)accounts=(await api('summary')).accounts;
     const rows=cache[k]||await api(k),c=R[k];
     const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&isNaN(Number(v)))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-    const lines=[c.f.map(f=>f[1].replace(/ \(.*/,'')),...rows.map(r=>c.f.map(([key,,t])=>t==='account'?accName(r[key]):t==='check'?(r[key]?'Yes':''):r[key]))];
+    const lines=[c.f.map(f=>f[1].replace(/ \(.*/,'')),...rows.map(r=>c.f.map(([key,,t])=>t==='account'?accName(r[key],true):t==='check'?(r[key]?'Yes':''):r[key]))];
     const blob=new Blob(['\ufeff'+lines.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`bizledger-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }catch(e){if(e.message!=='auth')alert(e.message)}
@@ -534,6 +566,7 @@ async function removeRow(k,id){
     go(cur);
   }catch(x){if(x.message!=='auth')ask(x.message,'OK',false)}
 }
+const fieldHidden=(k,key,t)=>(MA()&&t==='money')||(MC()&&k==='accounts'&&['name','type','notes'].includes(key))||(MT()&&(t==='note'||key==='description'||(k==='notes'&&key==='title')));
 async function form(k,row,focus){
   if(!accounts.length&&R[k].f.some(f=>f[2]==='account'))accounts=(await api('summary')).accounts;
   const c=R[k];
@@ -542,12 +575,12 @@ async function form(k,row,focus){
   $('#frm').innerHTML=`<h3>${row?'Edit':'Add'} ${c.one}</h3><div class="fg">`+c.f.map(([key,l,t,d,o])=>{
     const v=row?row[key]:d,wide=(t==='note'||key==='name'||key==='title'||key==='description')?' wide':'';
     let inp;
-    if(t==='account')inp=`<select name="${key}">${k==='expenses'?'<option value="">Not tracked</option>':''}${accounts.map(a=>`<option value="${a.id}" ${a.id==v?'selected':''}>${esc(a.name)}</option>`).join('')}</select>`;
+    if(t==='account')inp=`<select name="${key}">${k==='expenses'?'<option value="">Not tracked</option>':''}${accounts.map(a=>`<option value="${a.id}" ${a.id==v?'selected':''}>${esc(accLabel(a))}</option>`).join('')}</select>`;
     else if(t==='select')inp=`<select name="${key}">${o.map(x=>`<option ${x===(v||d)?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
-    else if(t==='note')inp=`<textarea name="${key}" rows="3">${esc(v)}</textarea>`;
+    else if(t==='note')inp=`<textarea name="${key}" rows="3"${fieldHidden(k,key,t)?' class="sec"':''}>${esc(v)}</textarea>`;
     else if(t==='check')return `<div class="fld ck wide"><label><input name="${key}" type="checkbox" ${v?'checked':''}> ${l}</label></div>`;
-    else{const it=t==='money'||t==='number'?'number" step="any':t;inp=`<input name="${key}" type="${it}" value="${esc(v)}" ${key==='name'||key==='title'||key==='date'?'required':''} ${k==='assets'&&(key==='category'||key==='vendor')?`list="dl-${key}"`:k==='items'&&key==='unit'?'list="dl-unit"':''}>`}
-    return `<div class="fld${wide}"><label>${l}</label>${inp}</div>`}).join('')+`</div>${dl}`+
+    else{const hid=fieldHidden(k,key,t),it=hid&&t==='money'?'text" inputmode="decimal':t==='money'||t==='number'?'number" step="any':t;inp=`<input name="${key}" type="${it}" value="${esc(v)}"${hid?' class="sec" autocomplete="off"':''} ${key==='name'||key==='title'||key==='date'?'required':''} ${k==='assets'&&(key==='category'||key==='vendor')?`list="dl-${key}"`:k==='items'&&key==='unit'?'list="dl-unit"':''}>`}
+    return `<div class="fld${wide}"><label>${l}</label>${inp}</div>`}).join('')+`</div>${c.f.some(f=>fieldHidden(k,f[0],f[2]))?'<p class="hint" style="margin:10px 0 0">Privacy mode is on: sensitive fields are hidden but still hold their real values. Turn privacy mode off to see or change them.</p>':''}${dl}`+
     `<div class="err" id="ferr"></div><div class="row"><button type="button" class="btn ghost" id="fc">Cancel</button><button class="btn" id="fs" type="submit">Save</button></div>`;
   $('#dlg').showModal();
   if(focus){const el=$('#frm').elements[focus];if(el){el.focus();if(el.setSelectionRange)el.setSelectionRange(el.value.length,el.value.length)}}
@@ -556,6 +589,7 @@ async function form(k,row,focus){
     e.preventDefault();
     const o={};new FormData($('#frm')).forEach((v,key)=>{const t=c.f.find(f=>f[0]===key)[2];o[key]=(t==='money'||t==='number')?Number(v||0):v});
     c.f.filter(f=>f[2]==='check').forEach(f=>{o[f[0]]=$('#frm').elements[f[0]].checked?1:0});
+    for(const val of Object.values(o))if(typeof val==='number'&&isNaN(val)){$('#ferr').textContent='Amounts must be numbers.';return}
     if(k==='transactions'&&!o.account_id){$('#ferr').textContent='Add an account first.';return}
     try{await api(row?`${k}/${row.id}`:k,row?'PUT':'POST',o);$('#dlg').close();go(cur)}
     catch(x){$('#ferr').textContent=x.message}
