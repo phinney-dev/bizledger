@@ -118,6 +118,9 @@ nav button.pvon{color:var(--amber);font-weight:600}
 .sec{filter:blur(6px)}
 @supports (-webkit-text-security:disc){.sec{filter:none;-webkit-text-security:disc}}
 .pm-amt .mneg{color:inherit}
+.mv{cursor:pointer;border-radius:4px;padding:0 3px;margin:0 -3px}
+.mv:hover{background:rgba(128,128,128,.18)}
+.mvh{letter-spacing:.04em}
 @media (max-width:720px){.topbar{padding:12px 18px 0}}
 </style>
 </head>
@@ -151,13 +154,20 @@ nav button.pvon{color:var(--amber);font-weight:600}
 const $=s=>document.querySelector(s);
 // Privacy mode: hides sensitive details for videos / screen sharing. Saved on this device only.
 const PV_KEY='bizledger_privacy';
-const P=(()=>{let s={};try{s=JSON.parse(localStorage.getItem(PV_KEY)||'{}')}catch(e){}return{on:!!s.on,amt:s.amt!==false,acc:s.acc!==false,txt:!!s.txt}})();
+const P=(()=>{let s={};try{s=JSON.parse(localStorage.getItem(PV_KEY)||'{}')}catch(e){}return{on:!!s.on,amt:s.amt!==false,acc:s.acc!==false,txt:!!s.txt,ov:(s.ov&&typeof s.ov==='object')?s.ov:{}}})();
 const savePv=()=>{try{localStorage.setItem(PV_KEY,JSON.stringify(P))}catch(e){}};
 const MA=()=>P.on&&P.amt,MC=()=>P.on&&P.acc,MT=()=>P.on&&P.txt;
 const DOTS='••••';
-const kes=n=>MA()?'KES '+DOTS:'KES '+Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
+const kesRaw=n=>'KES '+Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
+const kes=n=>MA()?'KES '+DOTS:kesRaw(n);
 const num=n=>Number(n||0).toLocaleString('en-KE',{maximumFractionDigits:2});
 const mn=n=>MA()?DOTS:num(n);
+// Overview values can be hidden/shown one by one. An override beats the general privacy setting.
+const ovH=(key,def)=>key in P.ov?P.ov[key]:def;
+const mvSpan=(key,def,shown,hidden,extra='')=>{const h=ovH(key,def);return `<span class="mv${h?' mvh':''}" data-mv="${esc(key)}" data-def="${def?1:0}" role="button" tabindex="0" title="Click to ${h?'show':'hide'} this value"${extra}>${esc(h?hidden:shown)}</span>`};
+const mvKes=(key,n)=>mvSpan(key,MA(),kesRaw(n),'KES '+DOTS);
+const mvNum=(key,n)=>mvSpan(key,MA(),num(n),DOTS);
+function toggleOv(key,def){const now=ovH(key,def);if(!now===!!def)delete P.ov[key];else P.ov[key]=!now;savePv();rerender()}
 const mt=v=>MT()?(String(v??'').trim()?'••••••':''):v;
 const today=()=>new Date().toISOString().slice(0,10);
 let accounts=[],cur='overview',lastSync='';
@@ -244,7 +254,7 @@ function ask(msg,ok,cancel=true){return new Promise(res=>{
 async function openSettings(){
   let prot=true;try{prot=(await api('security')).protected}catch(e){}
   sdlg.innerHTML=`<h3>Privacy mode</h3>
-  <p style="color:var(--mute);margin:0 0 6px">Hides sensitive details so you can record a video or share your screen. Switch it on or off any time with the eye button in the menu, or press Alt+M.</p>
+  <p style="color:var(--mute);margin:0 0 6px">Hides sensitive details so you can record a video or share your screen. Switch it on or off any time with the eye button in the menu, or press Alt+M. On the Overview you can also click any single value to hide or show just that one.</p>
   <div class="fld ck"><label><input type="checkbox" id="pv-on"> <b>Privacy mode on</b></label></div>
   <div class="fld ck"><label><input type="checkbox" id="pv-amt"> Hide money amounts and balances</label></div>
   <div class="fld ck"><label><input type="checkbox" id="pv-acc"> Hide account names, types and notes (shown as Account 1, Account 2…)</label></div>
@@ -262,7 +272,7 @@ async function openSettings(){
   <div class="err" id="serr"></div><div class="ok" id="sok"></div>
   <div class="row"><button class="btn ghost" id="sx">Close</button></div>`;
   ['#cp','#cn','#cn2'].forEach(x=>eyeify($(x)));
-  Object.entries({on:'#pv-on',amt:'#pv-amt',acc:'#pv-acc',txt:'#pv-txt'}).forEach(([k,sel])=>{const el=$(sel);el.checked=P[k];el.onchange=()=>{P[k]=el.checked;savePv();pvLabel();rerender()}});
+  Object.entries({on:'#pv-on',amt:'#pv-amt',acc:'#pv-acc',txt:'#pv-txt'}).forEach(([k,sel])=>{const el=$(sel);el.checked=P[k];el.onchange=()=>{P[k]=el.checked;if(k==='on')P.ov={};savePv();pvLabel();rerender()}});
   const msg=(e,o)=>{$('#serr').textContent=e||'';$('#sok').textContent=o||''};
   $('#sx').onclick=()=>sdlg.close();
   $('#spw').onclick=async()=>{const n=$('#cn').value.trim();
@@ -280,7 +290,7 @@ async function openSettings(){
 const EYEOFF='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
 function pvLabel(){const b=$('#pv');if(b){b.innerHTML=(P.on?EYEOFF:EYE)+(P.on?'Privacy: ON':'Hide sensitive');b.classList.toggle('pvon',P.on);b.title='Hide balances, account names and other sensitive details (Alt+M)'}document.body.classList.toggle('pm-amt',MA())}
 async function rerender(){const y=window.scrollY;closeG();await go(cur);window.scrollTo(0,y)}
-function togglePrivacy(){P.on=!P.on;savePv();pvLabel();rerender()}
+function togglePrivacy(){P.on=!P.on;P.ov={};savePv();pvLabel();rerender()}
 document.addEventListener('keydown',e=>{if(e.altKey&&e.code==='KeyM'&&!$('#app').hidden&&!$('#dlg').open&&!sdlg.open&&!adlg.open){e.preventDefault();togglePrivacy()}});
 function boot(){
   $('#app').hidden=false;
@@ -307,7 +317,7 @@ async function go(k){
   }catch(e){if(e.message!=='auth')$('#main').innerHTML=`<p class="err">${e.message}</p>`}
 }
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const accLabel=a=>{if(!MC())return a.name;const i=[...accounts].sort((x,y)=>x.id-y.id).findIndex(x=>x.id==a.id);return 'Account '+(i<0?a.id:i+1)};
+const accLabel=(a,hide=MC())=>{if(!hide)return a.name;const i=[...accounts].sort((x,y)=>x.id-y.id).findIndex(x=>x.id==a.id);return 'Account '+(i<0?a.id:i+1)};
 const accName=(id,real)=>{const a=accounts.find(x=>x.id==id);return a?(real?a.name:accLabel(a)):''};
 
 async function overview(){
@@ -317,14 +327,14 @@ async function overview(){
   const t0=today(),pinned=notes.filter(n=>n.pinned).slice(0,4);
   $('#main').innerHTML=`<div class="bar"><h2>Overview</h2><div class="tools">${syncBtn()}<button class="btn ghost" data-set="1">Settings</button></div></div>
   <div class="big">
-   <div><b>${kes(s.stock)}</b><span>Stock value at cost</span></div>
-   <div><b>${kes(s.assets)}</b><span>Assets bought</span></div>
-   <div><b>${kes(s.spent)}</b><span>Spent this month</span></div>
+   <div><b>${mvKes('stock',s.stock)}</b><span>Stock value at cost</span></div>
+   <div><b>${mvKes('assets',s.assets)}</b><span>Assets bought</span></div>
+   <div><b>${mvKes('spent',s.spent)}</b><span>Spent this month</span></div>
    <div><b class="${s.low?'low':''}">${s.low}</b><span>Items at or below reorder level</span></div>
   </div>
   <h3>Account balances</h3>${accTable(s.accounts)}
-  ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${mn(t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
-  ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${mn(c.total)}</td></tr>`).join('')):'')}
+  ${sec('Assets by type',s.byType.length?tw('<th>Type</th><th class="n">Count</th><th class="n">Cost</th><th class="n">Faulty</th>',s.byType.map(t=>`<tr><td>${esc(t.type)}</td><td class="n">${t.n}</td><td class="n">${mvNum('type:'+t.type,t.value)}</td><td class="n ${t.faulty?'neg':''}">${t.faulty||''}</td></tr>`).join('')):'')}
+  ${sec('Spending this month by category',s.spendCats.length?tw('<th>Category</th><th class="n">Spent</th>',s.spendCats.map(c=>`<tr><td>${esc(c.category)}</td><td class="n">${mvNum('cat:'+c.category,c.total)}</td></tr>`).join('')):'')}
   ${sec('Running low',s.lowItems.length?tw('<th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th>',s.lowItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button> <span class="stamp">${esc(i.section||'Working bag')}</span></td><td class="n low">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${num(i.reorder)}</td></tr>`).join('')):'')}
   ${sec('Out of stock (check the note: it may say who has it)',s.outItems.length?tw('<th>Item</th><th>Where</th><th>Note</th>',s.outItems.map(i=>`<tr><td><button class="lnkb" data-open="items:${i.id}">${esc(i.name)}</button></td><td>${esc(i.section||'Working bag')}</td><td style="white-space:normal">${esc(mt(i.notes))}</td></tr>`).join('')):'')}
   ${sec('Borrowed assets',s.lent.length?tw('<th>Asset</th><th>Type</th><th>Note</th>',s.lent.map(a=>`<tr><td><button class="lnkb" data-open="assets:${a.id}">${esc(a.name)}</button></td><td>${esc(a.category)}</td><td style="white-space:normal">${esc(mt(a.notes))}</td></tr>`).join('')):'')}
@@ -333,7 +343,7 @@ async function overview(){
 }
 function accTable(rows){
   if(!rows.length)return '<div class="tw"><div class="empty">No accounts yet. Add one under Accounts, such as Cash, M-Pesa or Bank.</div></div>';
-  return `<div class="tw"><table><thead><tr><th>Account</th><th>Type</th><th class="n">Balance</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(accLabel(a))}</td><td>${esc(MC()?DOTS:a.type)}</td><td class="n ${a.balance<0?'neg mneg':''}">${kes(a.balance)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th>Account</th><th>Type</th><th class="n">Balance</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${mvSpan('accn:'+a.id,MC(),accLabel(a,false),accLabel(a,true))}</td><td>${esc(ovH('accn:'+a.id,MC())?DOTS:a.type)}</td><td class="n ${a.balance<0&&!ovH('accb:'+a.id,MA())?'neg':''}">${mvKes('accb:'+a.id,a.balance)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
 function cell(k,r,[key,,t]){
@@ -538,7 +548,9 @@ async function exportCsv(k){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`bizledger-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }catch(e){if(e.message!=='auth')alert(e.message)}
 }
+$('#main').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.mv){e.preventDefault();e.target.click()}});
 $('#main').onclick=e=>{
+  const mv=e.target.closest('[data-mv]');if(mv){toggleOv(mv.dataset.mv,mv.dataset.def==='1');return}
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.set){openSettings();return}
   if(b.dataset.s){b.textContent='Syncing…';go(cur);return}
