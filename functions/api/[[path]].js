@@ -60,6 +60,9 @@ async function hashPw(pw, saltHex) {
 const verifyPw = async (pw, stored) => eq(await hashPw(pw, stored.split('$')[0]), stored);
 const getAuth = async (db, k) => { try { const r = await db.prepare('SELECT value FROM auth WHERE key=?').bind(k).first(); return r ? r.value : null; } catch { return null; } };
 const checkPw = async (env, pw) => { const st = await getAuth(env.DB, 'pw'); return st ? verifyPw(pw, st) : eq(pw, String(env.ADMIN_PASSWORD).trim()); };
+const needEmail = (env) => String(env.RESET_EMAIL || '').trim();
+const emailOk = (env, email) => { const to = needEmail(env).toLowerCase(); return !to || eq(String(email || '').trim().toLowerCase(), to); };
+const credsOk = async (env, email, password) => { const a = emailOk(env, email), b = await checkPw(env, String(password || '').trim()); return a && b; };
 const setAuth = (db, k, v) => db.prepare('INSERT INTO auth(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k, v);
 const mkCookie = async (env, sv) => { const exp = Date.now() + 30 * 864e5; return `s=${exp}.${sv}.${await sign(`${exp}.${sv}`, env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`; };
 async function authed(req, env) {
@@ -78,9 +81,14 @@ export async function onRequest({ request, env, params }) {
   const db = env.DB;
   if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: 'Set ADMIN_PASSWORD and SESSION_SECRET in Cloudflare' }, 500);
 
+  if (res === 'loginmode' && m === 'GET') return json({ email: !!needEmail(env) });
+  if (res === 'logincheck' && m === 'POST') {
+    const { email = '', password = '' } = await request.json().catch(() => ({}));
+    return json({ ok: await credsOk(env, email, password) });
+  }
   if (res === 'login' && m === 'POST') {
-    const { password = '' } = await request.json().catch(() => ({}));
-    if (!(await checkPw(env, String(password).trim()))) return json({ error: 'Wrong password' }, 401);
+    const { email = '', password = '' } = await request.json().catch(() => ({}));
+    if (!(await credsOk(env, email, password))) return json({ error: needEmail(env) ? 'Wrong email or password' : 'Wrong password' }, 401);
     return json({ ok: 1 }, 200, { 'set-cookie': await mkCookie(env, (await getAuth(db, 'sv')) || '0') });
   }
   if (res === 'logout') return json({ ok: 1 }, 200, { 'set-cookie': 's=; Path=/; Max-Age=0' });

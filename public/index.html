@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#1b2a24;--mute:#66736c;--paper:#f2f4ef;--panel:#fff;--rule:#d9ded6;--teal:#0e6b5c;--amber:#b8651b;--red:#a63a2e}
-@media (prefers-color-scheme:dark){:root{--ink:#e8ece6;--mute:#93a099;--paper:#121a16;--panel:#1a2420;--rule:#2b3832;--teal:#4fc3a8;--amber:#e39a55;--red:#e0766a}}
+:root{--ink:#1b2a24;--mute:#66736c;--paper:#f2f4ef;--panel:#fff;--rule:#d9ded6;--teal:#0e6b5c;--amber:#b8651b;--red:#a63a2e;--deep:#07493e;--deepink:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#e8ece6;--mute:#93a099;--paper:#121a16;--panel:#1a2420;--rule:#2b3832;--teal:#4fc3a8;--amber:#e39a55;--red:#e0766a;--deep:#2fe0b8;--deepink:#04120d}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;font:15px/1.5 "Instrument Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
@@ -54,6 +54,15 @@ input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--rule);b
 .err{color:var(--red);font-size:13px;min-height:18px;margin-top:8px}
 #login,#reset{max-width:340px;margin:18vh auto;padding:24px}
 .ok{color:var(--teal);font-size:13px;min-height:18px;margin-top:8px}
+#lgo{position:absolute;right:0;top:0;transition:transform .28s cubic-bezier(.3,1.5,.5,1),background .25s,color .25s,box-shadow .25s;will-change:transform;touch-action:manipulation}
+#lgo.no{background:var(--rule);color:var(--mute);box-shadow:none}
+#lgo.go{background:var(--deep);color:var(--deepink);box-shadow:0 3px 10px rgba(8,76,65,.45)}
+#lgo.go:hover{filter:brightness(1.12)}
+#lgo.shake{animation:lshake .3s}
+@keyframes lshake{25%{rotate:-6deg}75%{rotate:6deg}}
+.arena{position:relative;height:104px;margin-top:10px}
+.arena .lnk{position:absolute;left:0;top:8px}
+@media (prefers-reduced-motion:reduce){#lgo{transition:background .25s,color .25s}}
 .pwrap{position:relative}.pwrap input{padding-right:42px}
 .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mute);cursor:pointer;padding:6px;display:flex;opacity:.6}
 .lnk{color:var(--teal);font-size:13px}
@@ -128,9 +137,10 @@ nav button.pvon{color:var(--amber);font-weight:600}
 <div id="login" hidden>
   <h2>BizLedger</h2>
   <p style="color:var(--mute)">Sign in to see your stock, assets, expenses and accounts.</p>
+  <div id="lemw" hidden><label for="lem">Email</label><input id="lem" type="email" autocomplete="username" inputmode="email"></div>
   <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
   <div class="err" id="lerr"></div><div class="ok" id="lok"></div>
-  <div class="row" style="justify-content:space-between;align-items:center"><a href="#" class="lnk" id="fg">Forgot password?</a><button class="btn" id="lgo">Sign in</button></div>
+  <div class="arena" id="arena"><a href="#" class="lnk" id="fg">Forgot password?</a><button class="btn no" id="lgo" type="button" aria-disabled="true">Sign in</button></div>
 </div>
 <div id="reset" hidden>
   <h2>Set a new password</h2>
@@ -195,7 +205,7 @@ async function api(p,method='GET',body){
   if(!r.ok)throw new Error(d.error||'Request failed');
   return d;
 }
-function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();if(adlg.open)adlg.close();$('#main').innerHTML='';$('#gs').value='';closeG();$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lerr').textContent='';$('#lok').textContent='';$('#pw').focus()}
+function showLogin(){stopIdle();const d=$('#dlg');if(d&&d.open)d.close();if(sdlg.open)sdlg.close();if(adlg.open)adlg.close();$('#main').innerHTML='';$('#gs').value='';closeG();$('#nav').innerHTML='';$('#frm').innerHTML='';sdlg.innerHTML='';cache={};accounts=[];$('#app').hidden=true;$('#reset').hidden=true;$('#login').hidden=false;$('#pw').value='';$('#lem').value='';$('#lerr').textContent='';$('#lok').textContent='';loginReady=false;paintBtn();homeBtn();loadMode();setTimeout(checkCreds,700);($('#lemw').hidden?$('#pw'):$('#lem')).focus()}
 
 // Auto sign-out after 2 minutes without activity
 const IDLE_MS=2*60*1000;
@@ -218,10 +228,54 @@ function stopIdle(){
   ['mousemove','mousedown','keydown','touchstart','scroll','click'].forEach(ev=>window.removeEventListener(ev,bump,{passive:true,capture:true}));
   document.removeEventListener('visibilitychange',idleCheck);
 }
-$('#lgo').onclick=login;$('#pw').onkeydown=e=>{if(e.key==='Enter')login()};
+// ---- Sign-in: the button only works when email + password are both right; otherwise it runs away ----
+let loginReady=false,needEm=false,chkSeq=0,chkTimer=null;
+const lgo=$('#lgo'),arena=$('#arena');
+function paintBtn(){lgo.classList.toggle('go',loginReady);lgo.classList.toggle('no',!loginReady);lgo.setAttribute('aria-disabled',loginReady?'false':'true')}
+function homeBtn(){lgo.style.transform='translate(0,0)'}
+function dodge(){
+  const A=arena.getBoundingClientRect(),w=lgo.offsetWidth,hh=lgo.offsetHeight;
+  const maxX=Math.max(0,A.width-w),maxY=Math.max(0,A.height-hh);
+  const cur=lgo.getBoundingClientRect(),cx=cur.left-A.left,cy=cur.top-A.top;
+  let x=cx,y=cy;
+  for(let i=0;i<12;i++){x=Math.random()*maxX;y=Math.random()*maxY;if(Math.hypot(x-cx,y-cy)>Math.max(70,maxX*.35))break}
+  lgo.style.transform=`translate(${x-(A.width-w)}px,${y}px)`;
+  lgo.classList.remove('shake');void lgo.offsetWidth;lgo.classList.add('shake');
+}
+function denyMsg(){
+  const e=$('#lem').value.trim(),p=$('#pw').value.trim();
+  $('#lok').textContent='';
+  $('#lerr').textContent=needEm&&!e?'Enter your email first.':!p?'Enter your password first.':needEm?'Email or password is wrong.':'That password is wrong.';
+}
+function attempt(){if(loginReady){login();return}denyMsg();dodge()}
+// runs away on press (mouse, finger or pen) so the click never lands
+lgo.addEventListener('pointerdown',e=>{if(loginReady)return;e.preventDefault();attempt()});
+lgo.addEventListener('click',e=>{if(!loginReady){e.preventDefault();return}login()});
+lgo.addEventListener('keydown',e=>{if(!loginReady&&(e.key==='Enter'||e.key===' ')){e.preventDefault();attempt()}});
+function onType(){
+  loginReady=false;paintBtn();homeBtn();$('#lerr').textContent='';
+  clearTimeout(chkTimer);
+  const e=$('#lem').value.trim(),p=$('#pw').value.trim();
+  if(!p||(needEm&&!e))return;
+  chkTimer=setTimeout(checkCreds,350);
+}
+async function checkCreds(){
+  const e=$('#lem').value.trim(),p=$('#pw').value.trim();
+  if($('#login').hidden||!p||(needEm&&!e)){loginReady=false;paintBtn();return}
+  const my=++chkSeq;
+  let ok=false;
+  try{const r=await fetch('/api/logincheck',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:e,password:p})});ok=!!(await r.json()).ok}catch{}
+  if(my!==chkSeq)return; // a newer keystroke superseded this check
+  loginReady=ok;paintBtn();if(ok){homeBtn();$('#lerr').textContent=''}
+}
+async function loadMode(){
+  try{const d=await (await fetch('/api/loginmode')).json();needEm=!!d.email}catch{needEm=false}
+  $('#lemw').hidden=!needEm;
+}
+['#lem','#pw'].forEach(s=>{const el=$(s);el.addEventListener('input',onType);el.addEventListener('change',onType);el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();attempt()}})});
 async function login(){
-  try{await api('login','POST',{password:$('#pw').value.trim()});$('#login').hidden=true;$('#pw').value='';$('#lok').textContent='';$('#lerr').textContent='';boot()}
-  catch(e){$('#lerr').textContent=e.message}
+  try{await api('login','POST',{email:$('#lem').value.trim(),password:$('#pw').value.trim()});$('#login').hidden=true;$('#pw').value='';$('#lem').value='';loginReady=false;paintBtn();$('#lok').textContent='';$('#lerr').textContent='';boot()}
+  catch(e){$('#lerr').textContent=e.message;loginReady=false;paintBtn();dodge()}
 }
 let rtoken='';
 function showReset(){rtoken=location.hash.slice(7);history.replaceState(null,'',location.pathname+location.search);$('#app').hidden=true;$('#login').hidden=true;$('#reset').hidden=false;$('#np').focus()}
